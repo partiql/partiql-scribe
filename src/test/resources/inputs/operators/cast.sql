@@ -258,3 +258,46 @@ SELECT CAST(TIMESTAMP '2023-01-15 12:30:45' AS TIMESTAMP(3) WITH TIME ZONE) > TI
 
 --#[cast-81]
 SELECT CAST(TIMESTAMP(3) '2023-01-15 12:30:45' AS TIMESTAMP(3) WITH TIME ZONE) > TIMESTAMP(3) WITH TIME ZONE '2023-01-15 10:15:30+08:00' FROM T_ALL_TYPES AS T;
+-- MIN and MAX keep the type of their argument (partiql/partiql-lang-kotlin#2016), so their results can be cast and
+-- compared like the argument.
+--#[cast-82]
+SELECT CAST(MAX(T.col_timestamp) AS DATE) AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-83]
+SELECT CAST(MIN(T.col_date) AS TIMESTAMP) AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-84]
+SELECT CAST(MAX(T.col_string) AS VARCHAR(5)) AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-85]
+SELECT CAST(MIN(T.col_char) AS VARCHAR) AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-86]
+SELECT CAST(MAX(T.col_bool) AS VARCHAR) AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-87]
+SELECT CAST(MAX(T.col_d2s) AS INTERVAL DAY TO SECOND) AS res FROM T_INTERVALS AS T;
+
+--#[cast-88]
+SELECT T.col_int32 AS res FROM T_ALL_TYPES AS T, (SELECT MAX(T2.col_date) AS m FROM T_ALL_TYPES AS T2) AS M WHERE T.col_date = M.m;
+
+--#[cast-89]
+SELECT T.col_int32 AS res FROM T_ALL_TYPES AS T, (SELECT MAX(T2.col_timestamp) AS m FROM T_ALL_TYPES AS T2) AS M WHERE T.col_timestamp < M.m;
+
+--#[cast-90]
+SELECT T.col_int32 AS res FROM T_ALL_TYPES AS T, (SELECT MIN(T2.col_time) AS m FROM T_ALL_TYPES AS T2) AS M WHERE T.col_time = M.m;
+
+--#[cast-91]
+SELECT T.col_int32 AS res FROM T_ALL_TYPES AS T, (SELECT MAX(T2.col_timestampz) AS m FROM T_ALL_TYPES AS T2) AS M WHERE T.col_timestampz >= M.m;
+
+--#[cast-92]
+SELECT T.col_int32 AS res FROM T_ALL_TYPES AS T, (SELECT MAX(T2.col_string) AS m FROM T_ALL_TYPES AS T2) AS M WHERE T.col_string = M.m;
+
+--#[cast-93]
+SELECT T.col_y AS res FROM T_INTERVALS AS T, (SELECT MIN(T2.col_d) AS m FROM T_INTERVALS AS T2) AS M WHERE T.col_d = M.m;
+
+--#[cast-94]
+SELECT MAX(T.col_date) + INTERVAL '1' DAY AS res FROM T_ALL_TYPES AS T;
+
+--#[cast-95]
+SELECT NULLIF(MAX(T.col_timestamp), T.col_timestamp) AS res FROM T_ALL_TYPES AS T GROUP BY T.col_timestamp;

@@ -255,3 +255,47 @@ SELECT CAST(TIMESTAMP '2023-01-15 12:30:45' AS TIMESTAMPTZ) > TIMESTAMPTZ '2023-
 
 --#[cast-81]
 SELECT CAST(TIMESTAMP '2023-01-15 12:30:45' AS TIMESTAMPTZ) > TIMESTAMPTZ '2023-01-15 10:15:30+08:00' AS "_1" FROM "default"."T_ALL_TYPES" AS "T";
+
+-- MIN/MAX keep the type of their argument, so datetime-typed MIN/MAX results are cast like the column they are
+-- compared with (partiql/partiql-lang-kotlin#2016).
+--#[cast-82]
+SELECT CAST(max("T"."col_timestamp") AS DATE) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-83]
+SELECT CAST(min("T"."col_date") AS TIMESTAMP) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-84]
+SELECT CAST(max("T"."col_string") AS VARCHAR(5)) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-85]
+SELECT CAST(min("T"."col_char") AS VARCHAR) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-86]
+SELECT CAST(max("T"."col_bool") AS VARCHAR) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-87]
+SELECT CAST(max("T"."col_d2s") AS INTERVAL DAY TO SECOND) AS "res" FROM "default"."T_INTERVALS" AS "T";
+
+--#[cast-88]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_date") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE CAST("T"."col_date" AS DATE) = CAST("M"."m" AS DATE);
+
+--#[cast-89]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_timestamp") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE CAST("T"."col_timestamp" AS TIMESTAMP) < CAST("M"."m" AS TIMESTAMP);
+
+--#[cast-90]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT min("T2"."col_time") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE CAST("T"."col_time" AS TIME) = CAST("M"."m" AS TIME);
+
+--#[cast-91]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_timestampz") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE CAST("T"."col_timestampz" AS TIMESTAMPTZ) >= CAST("M"."m" AS TIMESTAMPTZ);
+
+--#[cast-92]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_string") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_string" = "M"."m";
+
+--#[cast-93]
+SELECT "T"."col_y" AS "res" FROM "default"."T_INTERVALS" AS "T" INNER JOIN (SELECT min("T2"."col_d") AS "m" FROM "default"."T_INTERVALS" AS "T2") AS "M" ON true WHERE "T"."col_d" = "M"."m";
+
+--#[cast-94]
+SELECT CAST(max("T"."col_date") AS DATE) + INTERVAL '1' DAY AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-95]
+SELECT NULLIF(CAST(max("T"."col_timestamp") AS TIMESTAMP), CAST("T"."col_timestamp" AS TIMESTAMP)) AS "res" FROM "default"."T_ALL_TYPES" AS "T" GROUP BY "T"."col_timestamp";
