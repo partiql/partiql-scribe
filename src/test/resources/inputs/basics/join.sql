@@ -201,3 +201,7 @@ SELECT p FROM T AS E INNER JOIN E."array" AS p ON p > 1 WHERE E.b > 0;
 --#[join-50]
 -- An OR in the join predicate keeps its grouping when combined with WHERE (#193)
 SELECT p FROM T AS E INNER JOIN E."array" AS p ON p > 1 OR p < 0 WHERE E.b > 0;
+
+--#[join-51]
+-- Latest row per key: MAX over a TIMESTAMP keeps the argument's type, so both join operands have the same type
+SELECT T1.b, T1.timestamp_1 FROM T AS T1 INNER JOIN (SELECT T2.b, MAX(T2.timestamp_1) AS max_ts FROM T AS T2 GROUP BY T2.b) AS latest ON T1.b = latest.b AND T1.timestamp_1 = latest.max_ts;

@@ -196,3 +196,7 @@ SELECT "O"."b" FROM "default"."T" AS "O" WHERE "O"."b" IN (SELECT "sub"."b" FROM
 
 --#[join-50]
 [ScribeException{code=UNSUPPORTED_OPERATION}];
+
+--#[join-51]
+-- Both operands are cast: MAX keeps the TIMESTAMP type of its argument instead of DYNAMIC
+SELECT "T1"."b", "T1"."timestamp_1" FROM "default"."T" AS "T1" INNER JOIN (SELECT "T2"."b", max("T2"."timestamp_1") AS "max_ts" FROM "default"."T" AS "T2" GROUP BY "T2"."b") AS "latest" ON ("T1"."b" = "latest"."b") AND (CAST("T1"."timestamp_1" AS TIMESTAMP) = CAST("latest"."max_ts" AS TIMESTAMP));

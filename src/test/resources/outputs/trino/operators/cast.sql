@@ -285,3 +285,45 @@ SELECT CAST(TIMESTAMP '2023-01-15 12:30:45' AS TIMESTAMP WITH TIME ZONE) > TIMES
 
 --#[cast-81]
 SELECT CAST(TIMESTAMP '2023-01-15 12:30:45' AS TIMESTAMP WITH TIME ZONE) > TIMESTAMP '2023-01-15 10:15:30+08:00' AS "_1" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-82]
+SELECT CAST(max("T"."col_timestamp") AS DATE) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-83]
+SELECT CAST(min("T"."col_date") AS TIMESTAMP) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-84]
+SELECT CAST(max("T"."col_string") AS VARCHAR(5)) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-85]
+SELECT CAST(min("T"."col_char") AS VARCHAR) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-86]
+SELECT CAST(max("T"."col_bool") AS VARCHAR) AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-87]
+SELECT CAST(max("T"."col_d2s") AS INTERVAL DAY TO SECOND) AS "res" FROM "default"."T_INTERVALS" AS "T";
+
+--#[cast-88]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_date") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_date" = "M"."m";
+
+--#[cast-89]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_timestamp") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_timestamp" < "M"."m";
+
+--#[cast-90]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT min("T2"."col_time") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_time" = "M"."m";
+
+--#[cast-91]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_timestampz") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_timestampz" >= "M"."m";
+
+--#[cast-92]
+SELECT "T"."col_int32" AS "res" FROM "default"."T_ALL_TYPES" AS "T" INNER JOIN (SELECT max("T2"."col_string") AS "m" FROM "default"."T_ALL_TYPES" AS "T2") AS "M" ON true WHERE "T"."col_string" = "M"."m";
+
+--#[cast-93]
+SELECT "T"."col_y" AS "res" FROM "default"."T_INTERVALS" AS "T" INNER JOIN (SELECT min("T2"."col_d") AS "m" FROM "default"."T_INTERVALS" AS "T2") AS "M" ON true WHERE "T"."col_d" = "M"."m";
+
+--#[cast-94]
+SELECT max("T"."col_date") + INTERVAL '1' DAY AS "res" FROM "default"."T_ALL_TYPES" AS "T";
+
+--#[cast-95]
+SELECT NULLIF(max("T"."col_timestamp"), "T"."col_timestamp") AS "res" FROM "default"."T_ALL_TYPES" AS "T" GROUP BY "T"."col_timestamp";

@@ -195,3 +195,6 @@ SELECT "p" AS "p" FROM "default"."T" AS "E" CROSS JOIN UNNEST("E"."array") AS "_
 
 --#[join-50]
 SELECT "p" AS "p" FROM "default"."T" AS "E" CROSS JOIN UNNEST("E"."array") AS "_p"("p") WHERE (("p" > 1) OR ("p" < 0)) AND ("E"."b" > 0);
+
+--#[join-51]
+SELECT "T1"."b" AS "b", "T1"."timestamp_1" AS "timestamp_1" FROM "default"."T" AS "T1" INNER JOIN (SELECT "T2"."b" AS "b", max("T2"."timestamp_1") AS "max_ts" FROM "default"."T" AS "T2" GROUP BY "T2"."b") AS "latest" ON ("T1"."b" = "latest"."b") AND ("T1"."timestamp_1" = "latest"."max_ts");
