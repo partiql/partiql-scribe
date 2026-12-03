@@ -62,6 +62,7 @@ import org.partiql.plan.Exclusion
 import org.partiql.plan.JoinType
 import org.partiql.plan.Operator
 import org.partiql.plan.OperatorVisitor
+import org.partiql.plan.Operators
 import org.partiql.plan.WindowFunctionNode
 import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelAggregate
@@ -85,6 +86,7 @@ import org.partiql.plan.rel.RelUnpivot
 import org.partiql.plan.rel.RelWindow
 import org.partiql.plan.rel.RelWith
 import org.partiql.plan.rex.Rex
+import org.partiql.plan.rex.RexCast
 import org.partiql.plan.rex.RexLit
 import org.partiql.plan.rex.RexPathKey
 import org.partiql.plan.rex.RexSelect
@@ -926,7 +928,8 @@ public open class RelConverter(
         val columns = rel.type.fields.single().type.fields.map { it.name }
         val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
         val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
-        val operands = (unionAllOperands(seed) + unionAllOperands(recursive)).map { visit(it, ctx).toExprQuerySet() }
+        val operands =
+            (operands(seed) + operands(recursive)).map { visit(it, ctx).toExprQuerySet() }
         val setOp =
             SetOp.builder()
                 .setOpType(SetOpType.UNION())
@@ -956,7 +959,54 @@ public open class RelConverter(
         columns: List<String>,
     ): Rel? {
         val input = (representation as? RexSelect)?.input ?: return null
-        return columnRename(input, columns)
+        return columnRename(input, columns)?.input
+    }
+
+    /**
+     * The input of a projection renaming the columns of its rows per a WITH column list, and the type each column is
+     * cast to, if any (see [columnRename]).
+     */
+    private class Renamed(val input: Rel, val casts: List<PType?>)
+
+    /**
+     * Returns the operands of the renamed input (the planner combines several operands with UNION ALL), each casting
+     * its columns per [Renamed.casts].
+     */
+    private fun operands(renamed: Renamed): List<Rel> = unionAllOperands(renamed.input).map { withCasts(it, renamed.casts) }
+
+    /**
+     * Returns [operand] with its i-th column cast to the i-th of [casts] (if any), so that the casts of the planner are
+     * reproduced in the select list of the operand, e.g. `SELECT CAST(x.n AS BIGINT) ...`.
+     *
+     * The planner only casts a column to a type that is the same or wider (or from a dynamic type). Should the operand
+     * not be a select list, the casts are not reproduced, and the target engine coerces the values to the column types.
+     */
+    private fun withCasts(
+        operand: Rel,
+        casts: List<PType?>,
+    ): Rel {
+        if (casts.all { it == null }) {
+            return operand
+        }
+        val operators = Operators.STANDARD
+        return when (operand) {
+            is RelDistinct -> operators.distinct(withCasts(operand.input, casts)).also { it.type = operand.type }
+            is RelProject -> {
+                val struct = operand.projections.singleOrNull() as? RexStruct
+                if (struct == null || struct.fields.size != casts.size) {
+                    return operand
+                }
+                val fields =
+                    struct.fields.mapIndexed { i, field ->
+                        val target = casts[i]
+                        val value = if (target == null) field.value else operators.cast(field.value, target)
+                        RexStruct.field(field.key, value)
+                    }
+                val projection = operators.struct(fields).also { it.type = struct.type }
+                operators.project(operand.input, listOf(projection)).also { it.type = operand.type }
+            }
+            else -> operand
+        }
     }
 
     private fun unionAllOperands(rel: Rel): List<Rel> =
@@ -967,24 +1017,29 @@ public open class RelConverter(
 
     /**
      * Returns the input of [rel] if [rel] renames the columns of its input per the WITH column list [columns], i.e. it
-     * is the projection `{ 'c_1': v['f_1'], ..., 'c_n': v['f_n'] }` of the single binding `v` of its input.
+     * is the projection `{ 'c_1': v['f_1'], ..., 'c_n': v['f_n'] }` of the single binding `v` of its input. A column may
+     * also be cast, `'c_i': CAST(v['f_i'] AS t_i)`, as the planner casts the rows of the recursive operand of a recursive
+     * WITH list element to the column types.
      */
     private fun columnRename(
         rel: Rel,
         columns: List<String>,
-    ): Rel? {
+    ): Renamed? {
         val projection = (rel as? RelProject)?.projections?.singleOrNull() as? RexStruct ?: return null
-        val keys =
-            projection.fields.map { field ->
-                val key = (field.key as? RexLit)?.datum?.takeIf { it.type.code() == PType.STRING }?.string ?: return null
-                val path = field.value as? RexPathKey ?: return null
-                val root = path.operand as? RexVar ?: return null
-                if (root.scope != 0 || root.offset != 0 || path.key !is RexLit) {
-                    return null
-                }
-                key
+        val keys = mutableListOf<String>()
+        val casts = mutableListOf<PType?>()
+        for (field in projection.fields) {
+            val key = (field.key as? RexLit)?.datum?.takeIf { it.type.code() == PType.STRING }?.string ?: return null
+            val cast = field.value as? RexCast
+            val path = (cast?.operand ?: field.value) as? RexPathKey ?: return null
+            val root = path.operand as? RexVar ?: return null
+            if (root.scope != 0 || root.offset != 0 || path.key !is RexLit) {
+                return null
             }
-        return if (keys == columns) rel.input else null
+            keys.add(key)
+            casts.add(cast?.target)
+        }
+        return if (keys == columns) Renamed(rel.input, casts) else null
     }
 
     override fun visitWindow(

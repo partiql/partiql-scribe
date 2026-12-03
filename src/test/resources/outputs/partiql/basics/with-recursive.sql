@@ -17,3 +17,7 @@ WITH RECURSIVE "roots" ("id") AS (SELECT "e"['id'] AS "id" FROM "default"."EMPLO
 --#[with-recursive-04]
 -- A recursive element referenced twice in the query
 WITH RECURSIVE "cnt" ("n") AS ((SELECT 1 AS "_1" FROM "default"."SIMPLE_T" AS "t" WHERE "t"['b'] = 0) UNION ALL (SELECT "cnt"['n'] + 1 AS "_1" FROM "cnt" AS "cnt" WHERE "cnt"['n'] < 3)) SELECT "c1"['n'] AS "n1", "c2"['n'] AS "n2" FROM "cnt" AS "c1" INNER JOIN "cnt" AS "c2" ON "c1"['n'] = "c2"['n'];
+
+--#[with-recursive-05]
+-- The recursive operand is cast to the (wider) column type of the non-recursive operand
+WITH RECURSIVE "cnt" ("n") AS ((SELECT CAST(1 AS BIGINT) AS "_1" FROM "default"."SIMPLE_T" AS "t" WHERE "t"['b'] = 0) UNION ALL (SELECT CAST(CAST("cnt"['n'] AS INT) + 1 AS BIGINT) AS "_1" FROM "cnt" AS "cnt" WHERE "cnt"['n'] < CAST(5 AS BIGINT))) SELECT "cnt"['n'] AS "n" FROM "cnt" AS "cnt";
