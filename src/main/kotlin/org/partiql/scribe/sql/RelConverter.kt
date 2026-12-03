@@ -874,11 +874,21 @@ public open class RelConverter(
         val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
         val seeds = operands(seed).map { visit(it, ctx).toExprQuerySet() }
         val recursives = operands(recursive).map { visit(it, ctx).toExprQuerySet() }
+        if (seeds.size > 1 && !multipleNonRecursiveOperandsSupported) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message =
+                        "The target does not support several non-recursive operands in the recursive common table expression ${rel.name}",
+                ),
+            )
+        }
         if (recursives.size > 1 && !multipleRecursiveOperandsSupported) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                    message = "The target does not support several recursive operands in the recursive common table expression ${rel.name}",
+                    message =
+                        "The target does not support several recursive operands in the recursive common table expression ${rel.name}",
                 ),
             )
         }
@@ -902,6 +912,12 @@ public open class RelConverter(
      * `seed UNION ALL (recursive_1 UNION ALL recursive_2)`, where each recursive operand references the element.
      */
     protected open val multipleRecursiveOperandsSupported: Boolean = true
+
+    /**
+     * Whether the target supports several non-recursive operands in a recursive common table expression, e.g.
+     * `(seed_1 UNION ALL seed_2) UNION ALL recursive`.
+     */
+    protected open val multipleNonRecursiveOperandsSupported: Boolean = true
 
     private fun invalidRecursiveUnion(rel: RelRecursiveUnion): Nothing =
         listener.reportAndThrow(
