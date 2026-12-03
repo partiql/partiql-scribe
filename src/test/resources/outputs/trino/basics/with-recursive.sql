@@ -27,7 +27,7 @@ WITH RECURSIVE "cnt" ("n") AS ((SELECT CAST(1 AS BIGINT) AS "_1" FROM "default".
 WITH RECURSIVE "a" ("x") AS (SELECT "t"."b" AS "b" FROM "default"."SIMPLE_T" AS "t") SELECT "a"."x" AS "x" FROM "a" AS "a";
 
 --#[with-recursive-07]
-[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="Trino does not support several recursive operands in the recursive common table expression cnt"}];
 
 --#[with-recursive-08]
 -- A recursive element within a subquery
@@ -44,3 +44,10 @@ WITH RECURSIVE "Cnt" ("n") AS ((SELECT 1 AS "_1" FROM "default"."SIMPLE_T" AS "t
 --#[with-recursive-11]
 -- A lateral path over the recursive reference
 WITH RECURSIVE "expand" ("arr", "x", "d") AS ((SELECT "t"."array" AS "array", 0 AS "_1", 0 AS "_2" FROM "default"."T" AS "t") UNION ALL (SELECT "e"."arr" AS "arr", "v" AS "v", "e"."d" + 1 AS "_1" FROM "expand" AS "e" CROSS JOIN UNNEST("e"."arr") AS "_v"("v") WHERE "e"."d" < 1)) SELECT "ex"."x" AS "x" FROM "expand" AS "ex";
+
+--#[with-recursive-12]
+-- Several non-recursive operands, and a single recursive operand
+WITH RECURSIVE "cnt" ("n") AS (((SELECT 1 AS "_1" FROM "default"."SIMPLE_T" AS "t" WHERE "t"."b" = 0) UNION ALL (SELECT 10 AS "_1" FROM "default"."SIMPLE_T" AS "t" WHERE "t"."b" = 0)) UNION ALL (SELECT "cnt"."n" + 1 AS "_1" FROM "cnt" AS "cnt" WHERE "cnt"."n" < 3)) SELECT "cnt"."n" AS "n" FROM "cnt" AS "cnt";
+
+--#[with-recursive-13]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="Trino does not support several recursive operands in the recursive common table expression cnt"}];
