@@ -1,0 +1,5 @@
+kind: Changed
+body: Uses `partiql-lang-kotlin` 1.9.0 (see its [CHANGELOG](https://github.com/partiql/partiql-lang-kotlin/blob/v1.9.0/CHANGELOG.md)).
+time: 2026-12-04T09:00:00.000000-08:00
+custom:
+    Author: XuechunHHH
