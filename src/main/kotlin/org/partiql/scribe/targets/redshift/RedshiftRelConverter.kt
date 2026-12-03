@@ -53,8 +53,17 @@ public open class RedshiftRelConverter(
             )
         }
 
-        // Reject scalar types
+        // Reject scalar types. A value of type JSON is SUPER, which Redshift unnests only from a path on a FROM variable;
+        // FROM JSON(text) would need a subquery that parses the text first, so it is an error for now.
         val rexType = rhsScan.rex.type.pType
+        if (rexType.code() == PType.JSON) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "FROM over a JSON value is not supported for Redshift yet",
+                ),
+            )
+        }
         if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(

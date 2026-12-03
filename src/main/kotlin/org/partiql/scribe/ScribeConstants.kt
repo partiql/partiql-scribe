@@ -21,3 +21,14 @@ internal const val SCRIBE_MARKER_FN_PREFIX: String = "SCRIBE_MARKER_FN_"
  * emit `exists(SELECT ...)` or a quoted function name, so [org.partiql.scribe.sql.AstToSql] renders it directly.
  */
 internal const val MARKER_EXISTS: String = "${SCRIBE_MARKER_FN_PREFIX}EXISTS"
+
+/**
+ * Wraps a CAST that the target's AstToSql renders as `TRY_CAST(... AS ...)`: the cast gives NULL where it would fail.
+ */
+internal const val MARKER_TRY_CAST: String = "${SCRIBE_MARKER_FN_PREFIX}TRY_CAST"
+
+/**
+ * Wraps a value of type JSON that `FROM` iterates, which the target's AstToSql renders as a cast to its array of JSON
+ * type (`AstToSql.jsonArrayType`), the form its `UNNEST` reads.
+ */
+internal const val MARKER_JSON_ARRAY: String = "${SCRIBE_MARKER_FN_PREFIX}JSON_ARRAY"

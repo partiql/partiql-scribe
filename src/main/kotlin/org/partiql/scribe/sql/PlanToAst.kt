@@ -64,6 +64,8 @@ public open class PlanToAst(
         args: SqlArgs,
     ): Expr = routineRef?.let { calls.retarget(it, args) } ?: getFunction(name, args)
 
+    internal fun getJson(call: JsonCall): Expr = calls.json(call)
+
     internal fun getAggregate(
         routineRef: RoutineRef?,
         name: String,

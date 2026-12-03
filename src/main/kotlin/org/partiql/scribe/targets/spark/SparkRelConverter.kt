@@ -15,7 +15,9 @@ import org.partiql.scribe.sql.ExprQuerySetFactory
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.andPredicate
+import org.partiql.scribe.sql.utils.fn
 import org.partiql.scribe.sql.utils.isUnknown
+import org.partiql.scribe.sql.utils.str
 import org.partiql.spi.function.Agg
 import org.partiql.spi.types.PType
 
@@ -65,7 +67,7 @@ public open class SparkRelConverter(transform: SparkPlanToAst, context: ScribeCo
         }
 
         val rexType = rhsScan.rex.type.pType
-        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG) {
+        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG && rexType.code() != PType.JSON) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
@@ -165,7 +167,12 @@ public open class SparkRelConverter(transform: SparkPlanToAst, context: ScribeCo
         val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
         val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
         val rexConverter = transform.getRexConverter(rhsLocals)
-        val arrayExpr = rexConverter.apply(rhsScan.rex)
+        // A value of type JSON is JSON text in Spark: an array of it is read with from_json, so each element is its JSON
+        // text, except a string, which is the string without its quotes. Text that isn't an array gives no rows.
+        val arrayExpr =
+            rexConverter.apply(rhsScan.rex).let {
+                if (rexType.code() == PType.JSON) fn("from_json", it, str("array<string>")) else it
+            }
 
         // Create EXPLODE(arrayExpr) call
         val explodeCall =

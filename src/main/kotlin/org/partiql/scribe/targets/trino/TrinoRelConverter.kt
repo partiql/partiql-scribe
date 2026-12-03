@@ -1,5 +1,6 @@
 package org.partiql.scribe.targets.trino
 
+import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.from
 import org.partiql.ast.Ast.fromExpr
 import org.partiql.ast.FromType
@@ -7,6 +8,7 @@ import org.partiql.ast.Identifier
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelFilter
 import org.partiql.plan.rel.RelScan
+import org.partiql.scribe.MARKER_JSON_ARRAY
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.ExprQuerySetFactory
@@ -124,7 +126,7 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
 
         // Path lateral: check type
         val rexType = rhsScan.rex.type.pType
-        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG) {
+        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG && rexType.code() != PType.JSON) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
@@ -141,7 +143,12 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
         val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
         val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
         val rexConverter = transform.getRexConverter(rhsLocals)
-        val arrayExpr = rexConverter.apply(rhsScan.rex)
+        // An SQL/JSON array gives one row per element, each of type JSON. A value of type JSON that isn't an array is an
+        // error here, where PartiQL gives one row in permissive mode.
+        val arrayExpr =
+            rexConverter.apply(rhsScan.rex).let {
+                if (rexType.code() == PType.JSON) exprCall(Identifier.regular(MARKER_JSON_ARRAY), listOf(it)) else it
+            }
 
         // Create UNNEST(arrayExpr)
         val unnestCall =
