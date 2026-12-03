@@ -28,7 +28,7 @@ WITH RECURSIVE "cnt" ("n") AS ((SELECT CAST(1 AS BIGINT) AS "_1" FROM "default".
 WITH RECURSIVE "a" ("x") AS (SELECT "t"."b" FROM "default"."SIMPLE_T" AS "t") SELECT "a"."x" FROM "a" AS "a";
 
 --#[with-recursive-07]
-[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="Redshift does not support several non-recursive or recursive operands in a recursive common table expression"}];
 
 --#[with-recursive-08]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];
@@ -42,3 +42,9 @@ WITH RECURSIVE "Cnt" ("n") AS ((SELECT 1 AS "_1" FROM "default"."SIMPLE_T" AS "t
 
 --#[with-recursive-11]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];
+
+--#[with-recursive-12]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="Redshift does not support several non-recursive or recursive operands in a recursive common table expression"}];
+
+--#[with-recursive-13]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="Redshift does not support several non-recursive or recursive operands in a recursive common table expression"}];

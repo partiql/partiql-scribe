@@ -112,3 +112,25 @@ WITH RECURSIVE expand(arr, x, d) AS (
     SELECT e."arr", v, e.d + 1 FROM expand AS e, e."arr" AS v WHERE e.d < 1
 )
 SELECT ex.x FROM expand AS ex;
+
+--#[with-recursive-12]
+-- Several non-recursive operands, and a single recursive operand
+WITH RECURSIVE cnt(n) AS (
+    SELECT 1 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT 10 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT cnt.n + 1 FROM cnt WHERE cnt.n < 3
+)
+SELECT cnt.n FROM cnt;
+
+--#[with-recursive-13]
+-- A single non-recursive operand, and several recursive operands
+WITH RECURSIVE cnt(n) AS (
+    SELECT 1 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT cnt.n + 1 FROM cnt WHERE cnt.n < 3
+    UNION ALL
+    SELECT cnt.n + 10 FROM cnt WHERE cnt.n < 2
+)
+SELECT cnt.n FROM cnt;

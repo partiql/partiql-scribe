@@ -920,36 +920,15 @@ public open class RelConverter(
      * Converts the body of a recursive WITH list element to `seed UNION [ALL] recursive`.
      *
      * The planner combines multiple non-recursive (resp. recursive) operands with UNION ALL, and renames their columns
-     * per the column list (which is required, and which [visitWith] emits instead); the operands are emitted as a
-     * single chain of UNION [ALL].
+     * per the column list (which is required, and which [visitWith] emits instead); see [recursiveOperands].
      */
     override fun visitRecursiveUnion(
         rel: RelRecursiveUnion,
         ctx: Unit,
     ): ExprQuerySetFactory {
-        val columns = rel.type.fields.single().type.fields.map { it.name }
-        val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
-        val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
-        val seeds = operands(seed).map { visit(it, ctx).toExprQuerySet() }
-        val recursives = operands(recursive).map { visit(it, ctx).toExprQuerySet() }
-        if (seeds.size > 1 && !multipleNonRecursiveOperandsSupported) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                    message =
-                        "The target does not support several non-recursive operands in the recursive common table expression ${rel.name}",
-                ),
-            )
-        }
-        if (recursives.size > 1 && !multipleRecursiveOperandsSupported) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                    message =
-                        "The target does not support several recursive operands in the recursive common table expression ${rel.name}",
-                ),
-            )
-        }
+        val operands = recursiveOperands(rel)
+        val seeds = operands.seeds.map { visit(it, ctx).toExprQuerySet() }
+        val recursives = operands.recursives.map { visit(it, ctx).toExprQuerySet() }
         val setOp =
             SetOp.builder()
                 .setOpType(SetOpType.UNION())
@@ -966,16 +945,24 @@ public open class RelConverter(
     }
 
     /**
-     * Whether the target supports several recursive operands in a recursive common table expression, e.g.
-     * `seed UNION ALL (recursive_1 UNION ALL recursive_2)`, where each recursive operand references the element.
+     * The non-recursive (seed) and recursive operands of a recursive WITH list element, see [recursiveOperands].
      */
-    protected open val multipleRecursiveOperandsSupported: Boolean = true
+    internal class RecursiveOperands(val seeds: List<Rel>, val recursives: List<Rel>)
 
     /**
-     * Whether the target supports several non-recursive operands in a recursive common table expression, e.g.
-     * `(seed_1 UNION ALL seed_2) UNION ALL recursive`.
+     * Returns the non-recursive and recursive operands of [rel]. The planner combines several non-recursive (resp.
+     * recursive) operands with UNION ALL, and renames their columns per the column list (casting them to the column
+     * types); the renaming projections are removed, and the casts are kept in each operand (see [withCasts]).
+     *
+     * A target that does not support several operands of a kind can check their number when overriding
+     * [visitRecursiveUnion].
      */
-    protected open val multipleNonRecursiveOperandsSupported: Boolean = true
+    internal fun recursiveOperands(rel: RelRecursiveUnion): RecursiveOperands {
+        val columns = rel.type.fields.single().type.fields.map { it.name }
+        val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
+        val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
+        return RecursiveOperands(operands(seed), operands(recursive))
+    }
 
     private fun invalidRecursiveUnion(rel: RelRecursiveUnion): Nothing =
         listener.reportAndThrow(

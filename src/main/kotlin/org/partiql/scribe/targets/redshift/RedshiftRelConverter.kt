@@ -57,14 +57,6 @@ public open class RedshiftRelConverter(
     override val selectValueSupported: Boolean = false
 
     /**
-     * Redshift requires a recursive common table expression to be a UNION ALL of exactly two subqueries ("Recursive CTE
-     * must be a union all of two subqueries").
-     */
-    override val multipleRecursiveOperandsSupported: Boolean = false
-
-    override val multipleNonRecursiveOperandsSupported: Boolean = false
-
-    /**
      * Redshift does not support a recursive common table expression within a subquery ("Recursive CTE in subquery are
      * not supported").
      */
@@ -91,6 +83,11 @@ public open class RedshiftRelConverter(
     ): ExprQuerySetFactory {
         // "The recursive subquery of CTE ... can not have distinct clause", and "Unnesting in recursive CTEs is not
         // supported yet".
+        // "Recursive CTE must be a union all of two subqueries".
+        val operands = recursiveOperands(rel)
+        if (operands.seeds.size > 1 || operands.recursives.size > 1) {
+            unsupportedRecursion("several non-recursive or recursive operands in a recursive common table expression")
+        }
         if (rel.recursive.contains { it is RelDistinct }) {
             unsupportedRecursion("DISTINCT in the recursive operand of a recursive common table expression")
         }

@@ -202,8 +202,6 @@ public class org/partiql/scribe/sql/RelConverter : org/partiql/plan/OperatorVisi
 	public fun defaultReturn (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 	public synthetic fun defaultVisit (Lorg/partiql/plan/Operator;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun defaultVisit (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
-	protected fun getMultipleNonRecursiveOperandsSupported ()Z
-	protected fun getMultipleRecursiveOperandsSupported ()Z
 	public synthetic fun visitAggregate (Lorg/partiql/plan/rel/RelAggregate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitAggregate (Lorg/partiql/plan/rel/RelAggregate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 	public synthetic fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Ljava/lang/Object;)Ljava/lang/Object;
@@ -589,8 +587,6 @@ public class org/partiql/scribe/targets/redshift/RedshiftPlanToAst : org/partiql
 public class org/partiql/scribe/targets/redshift/RedshiftRelConverter : org/partiql/scribe/sql/RelConverter {
 	public fun <init> (Lorg/partiql/scribe/targets/redshift/RedshiftPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;)V
 	public synthetic fun <init> (Lorg/partiql/scribe/targets/redshift/RedshiftPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	protected fun getMultipleNonRecursiveOperandsSupported ()Z
-	protected fun getMultipleRecursiveOperandsSupported ()Z
 	public synthetic fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 	public synthetic fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Ljava/lang/Object;)Ljava/lang/Object;
@@ -830,9 +826,10 @@ public class org/partiql/scribe/targets/trino/TrinoPlanToAst : org/partiql/scrib
 public class org/partiql/scribe/targets/trino/TrinoRelConverter : org/partiql/scribe/sql/RelConverter {
 	public fun <init> (Lorg/partiql/scribe/targets/trino/TrinoPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;)V
 	public synthetic fun <init> (Lorg/partiql/scribe/targets/trino/TrinoPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
-	protected fun getMultipleRecursiveOperandsSupported ()Z
 	public synthetic fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
+	public synthetic fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Ljava/lang/Object;)Ljava/lang/Object;
+	public fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 }
 
 public class org/partiql/scribe/targets/trino/TrinoRewriter : org/partiql/plan/OperatorRewriter {

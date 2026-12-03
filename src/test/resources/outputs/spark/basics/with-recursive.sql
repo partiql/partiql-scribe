@@ -46,3 +46,11 @@ WITH RECURSIVE `Cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t
 --#[with-recursive-11]
 -- A lateral path over the recursive reference
 WITH RECURSIVE `expand` (`arr`, `x`, `d`) AS ((SELECT `t`.`array` AS `array`, 0 AS `_1`, 0 AS `_2` FROM `default`.`T` AS `t`) UNION ALL (SELECT `e`.`arr` AS `arr`, `v` AS `v`, `e`.`d` + 1 AS `_1` FROM `expand` AS `e` LATERAL VIEW `EXPLODE`(`e`.`arr`) `_v` AS `v` WHERE `e`.`d` < 1)) SELECT `ex`.`x` AS `x` FROM `expand` AS `ex`;
+
+--#[with-recursive-12]
+-- Several non-recursive operands, and a single recursive operand
+WITH RECURSIVE `cnt` (`n`) AS (((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL (SELECT 10 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0)) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`;
+
+--#[with-recursive-13]
+-- A single non-recursive operand, and several recursive operands
+WITH RECURSIVE `cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL ((SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3) UNION ALL (SELECT `cnt`.`n` + 10 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 2))) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`;
