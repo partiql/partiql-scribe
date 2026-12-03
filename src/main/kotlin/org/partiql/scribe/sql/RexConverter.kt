@@ -239,9 +239,44 @@ public open class RexConverter(
         rex: RexCall,
         ctx: Unit,
     ): Expr {
+        hiddenJsonCall(rex)?.let { return it }
         val fn = rex.function
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
+    }
+
+    /**
+     * PLK lowers the SQL/JSON operators to hidden functions, which a target translates from a [JsonCall]; it also wraps
+     * the root of some path wildcards in a hidden check, which no target translates. Returns null for any other call.
+     */
+    internal fun hiddenJsonCall(rex: RexCall): Expr? {
+        val name = rex.function.signature.name
+        if (name == JsonCalls.PATH_WILDCARD_CHECK) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "A [*] or .* path step on a value whose type isn't known is not supported yet",
+                ),
+            )
+        }
+        if (!JsonCalls.isJsonOperator(name)) return null
+        val call = JsonCalls.read(rex, listener, { SqlArg(visitRex(it, Unit), it.type.pType) }, { it.toDataType() })
+        return transform.getJson(call)
+    }
+
+    /**
+     * A SQL/JSON operator whose input's type isn't known when the query is compiled is a dynamic call. A target picks
+     * its functions for the input's type when the query is compiled, so this is an error.
+     */
+    internal fun rejectDynamicJsonCall(rex: RexDispatch) {
+        val name = rex.functions.first().signature.name
+        if (!JsonCalls.isJsonOperator(name) && name != JsonCalls.PATH_WILDCARD_CHECK) return
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                message = "A JSON operator whose input type isn't known when the query is compiled is not supported",
+            ),
+        )
     }
 
     override fun visitCase(
@@ -557,6 +592,7 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         val fn = rex.functions.first()
+        rejectDynamicJsonCall(rex)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }

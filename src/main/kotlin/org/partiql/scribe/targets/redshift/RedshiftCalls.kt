@@ -4,6 +4,7 @@ import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprCase
 import org.partiql.ast.Ast.exprCaseBranch
 import org.partiql.ast.Ast.exprCast
+import org.partiql.ast.Ast.exprCoalesce
 import org.partiql.ast.Ast.exprInCollection
 import org.partiql.ast.Ast.exprLike
 import org.partiql.ast.Ast.exprLit
@@ -34,13 +35,27 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.JsonCall
+import org.partiql.scribe.sql.JsonPath
+import org.partiql.scribe.sql.JsonStep
 import org.partiql.scribe.sql.SqlArg
 import org.partiql.scribe.sql.SqlArgs
 import org.partiql.scribe.sql.SqlCallFn
 import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
+import org.partiql.scribe.sql.utils.INTEGER_TYPES
+import org.partiql.scribe.sql.utils.bool
+import org.partiql.scribe.sql.utils.caseWhen
+import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeLikePattern
+import org.partiql.scribe.sql.utils.fn
+import org.partiql.scribe.sql.utils.isNotNull
+import org.partiql.scribe.sql.utils.isNull
+import org.partiql.scribe.sql.utils.nullLit
+import org.partiql.scribe.sql.utils.str
+import org.partiql.scribe.sql.utils.textToBoolean
+import org.partiql.scribe.sql.utils.tryCast
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.spi.types.PType
 
@@ -472,4 +487,87 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
     private fun Expr.isNullLiteral(): Boolean =
         (this is ExprLit && lit.code() == Literal.NULL) ||
             (this is ExprCast && value.isNullLiteral())
+
+    /**
+     * Redshift: a value of type JSON is `SUPER`, and `JSON(text)` is `JSON_PARSE(text)`, which rejects text that isn't
+     * JSON. The operators read the JSON text with `JSON_EXTRACT_PATH_TEXT(text, key, ..., true)`, one key per step
+     * (an index as its digits), which gives NULL for text that isn't JSON, as PartiQL does; a `SUPER` input is
+     * `JSON_SERIALIZE`d first. Known differences from PartiQL:
+     * - `JSON_VALUE` treats a string whose text is a JSON object or array as one (NULL).
+     * - `JSON_QUERY` can't tell a string from a number or a boolean with the same text (`"1"` and `1`), and gives NULL
+     *   for an SQL/JSON null.
+     * - `JSON_EXISTS` of a member that holds an SQL/JSON null is false.
+     * - `JSON_VALUE` reads a string that looks like a number or a boolean, such as `"1"`, as one; a boolean to a number
+     *   is NULL; a number to an integer type rounds half away from zero, not half to even; a number to `DECIMAL` keeps
+     *   only about 15 significant digits (Redshift's `TRY_CAST` of text to `DECIMAL` fails the query on text that isn't
+     *   a number, so the text goes through `DOUBLE PRECISION`).
+     * - Redshift doesn't unwrap arrays in a path, which PartiQL's lax mode does.
+     */
+    internal override fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> fn("JSON_PARSE", call.text.expr)
+            is JsonCall.Value -> {
+                val text = extract(call.input, call.path)
+                val isContainer = exprOr(fn("IS_VALID_JSON", text), fn("IS_VALID_JSON_ARRAY", text))
+                val value =
+                    when (call.returning.code()) {
+                        PType.STRING -> text
+                        // Redshift casts text to an integer only when it has no fraction, so a number with one goes
+                        // through DOUBLE PRECISION. TRY_CAST of text to DECIMAL fails the query ("function returned
+                        // NULL") when the text isn't a number, so DECIMAL isn't used to check it.
+                        in INTEGER_TYPES ->
+                            exprCoalesce(
+                                listOf(
+                                    tryCast(text, call.returningType),
+                                    tryCast(tryCast(text, DataType.DOUBLE_PRECISION()), call.returningType),
+                                ),
+                            )
+                        // A DOUBLE PRECISION keeps about 15 significant digits, so a longer number loses some here.
+                        PType.DECIMAL -> tryCast(tryCast(text, DataType.DOUBLE_PRECISION()), call.returningType)
+                        // Redshift has no cast from text to BOOLEAN
+                        PType.BOOL -> textToBoolean(text, "LOWER", DataType.DOUBLE_PRECISION())
+                        else -> tryCast(text, call.returningType)
+                    }
+                caseWhen(isContainer, nullLit(), value)
+            }
+            is JsonCall.Query -> {
+                val text = extract(call.input, call.path)
+                // JSON_EXTRACT_PATH_TEXT drops a string's quotes, so text that doesn't parse is a string to quote again.
+                val escaped = fn("REPLACE", fn("REPLACE", text, str("\\"), str("\\\\")), str("\""), str("\\\""))
+                val item = caseWhen(fn("CAN_JSON_PARSE", text), text, concat(str("\""), escaped, str("\"")))
+                val wrapped = if (call.wrapper) caseWhen(isNull(text), nullLit(), concat(str("["), item, str("]"))) else item
+                if (call.returnsJson) fn("JSON_PARSE", wrapped) else wrapped
+            }
+            is JsonCall.Exists -> caseWhen(isNull(call.input.expr), nullLit(), isNotNull(extract(call.input, call.path)))
+        }
+
+    /** `JSON_EXTRACT_PATH_TEXT` of [input] along [path], NULL for text that isn't JSON. */
+    private fun extract(
+        input: SqlArg,
+        path: JsonPath,
+    ): Expr {
+        if (path.steps.isEmpty()) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    "A JSON path with no steps ('lax $') is not supported for Redshift",
+                ),
+            )
+        }
+        val text = if (input.type.code() == PType.JSON) fn("JSON_SERIALIZE", input.expr) else input.expr
+        // JSON_EXTRACT_PATH_TEXT reads a top-level object, so leading indexes take an array element first.
+        val leading = path.steps.takeWhile { it is JsonStep.Index }.map { it as JsonStep.Index }
+        val element =
+            leading.fold(
+                text,
+            ) { e, step -> fn("JSON_EXTRACT_ARRAY_ELEMENT_TEXT", e, exprLit(Literal.intNum(step.index)), bool(true)) }
+        val keys =
+            path.steps.drop(leading.size).map {
+                when (it) {
+                    is JsonStep.Member -> str(it.name)
+                    is JsonStep.Index -> str(it.index.toString())
+                }
+            }
+        return if (keys.isEmpty()) element else fn("JSON_EXTRACT_PATH_TEXT", element, *keys.toTypedArray(), bool(true))
+    }
 }

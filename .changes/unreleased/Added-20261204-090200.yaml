@@ -1,0 +1,5 @@
+kind: Added
+body: 'All targets (experimental): translate `JSON(...)`, `JSON_VALUE`, `JSON_QUERY`, `JSON_EXISTS` and `FROM` over an SQL/JSON array for lax paths with `.member` and `[n]` steps; other options, and `FROM` over JSON on Redshift, are an error.'
+time: 2026-12-04T09:02:00.000000-08:00
+custom:
+    Author: XuechunHHH

@@ -15,12 +15,14 @@ import org.partiql.ast.expr.ExprArray
 import org.partiql.ast.expr.ExprLit
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.JsonCall
 import org.partiql.scribe.sql.SqlArg
 import org.partiql.scribe.sql.SqlArgs
 import org.partiql.scribe.sql.SqlCallFn
 import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
+import org.partiql.scribe.sql.utils.fn
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.spi.types.IntervalCode
 import org.partiql.spi.types.PType
@@ -418,4 +420,14 @@ public open class TrinoCalls(context: ScribeContext) : SqlCalls(context) {
          */
         internal const val MARKER_ROW_TYPE = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}ROW_TYPE:"
     }
+
+    /**
+     * Trino has SQL:2023's `json_value`, `json_query` and `json_exists`, with lax mode, so they are written as
+     * PartiQL writes them; `JSON(text)` is `json_parse(text)`, which also rejects text that isn't JSON.
+     */
+    internal override fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> fn("json_parse", call.text.expr)
+            else -> super.json(call)
+        }
 }

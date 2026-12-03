@@ -31,6 +31,8 @@ import org.partiql.scribe.sql.utils.removePathRoot
 import java.math.BigDecimal
 
 public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
+    override val jsonArrayType: String = "ARRAY(JSON)"
+
     private val listener = context.getProblemListener()
 
     override fun visitFrom(

@@ -20,6 +20,7 @@ import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprLit
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.JsonCall
 import org.partiql.scribe.sql.SqlArg
 import org.partiql.scribe.sql.SqlArgs
 import org.partiql.scribe.sql.SqlCallFn
@@ -27,6 +28,15 @@ import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
 import org.partiql.scribe.sql.integerOperands
+import org.partiql.scribe.sql.utils.INTEGER_TYPES
+import org.partiql.scribe.sql.utils.bool
+import org.partiql.scribe.sql.utils.caseWhen
+import org.partiql.scribe.sql.utils.eq
+import org.partiql.scribe.sql.utils.fn
+import org.partiql.scribe.sql.utils.isNull
+import org.partiql.scribe.sql.utils.nullLit
+import org.partiql.scribe.sql.utils.str
+import org.partiql.scribe.sql.utils.tryCast
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.spi.types.PType
 import java.math.BigDecimal
@@ -404,5 +414,90 @@ public open class DuckDBCalls(context: ScribeContext) : SqlCalls(context) {
                 "DuckDB does not support OVERLAPS predicate",
             ),
         )
+    }
+
+    /**
+     * DuckDB's JSON functions, with the path in JSONPath syntax (`$.a."b c"[0]`, no mode). A value of type JSON is
+     * DuckDB's `JSON`; `JSON(text)` is `json(text)`, which rejects text that isn't JSON. DuckDB doesn't unwrap arrays
+     * in a path, which PartiQL's lax mode does.
+     * - `JSON_VALUE`: `json_extract_string`, NULL for an object or an array (`json_type`), then the `RETURNING` type
+     *   with PartiQL's `CAST` rules ([scalar]), so a value that doesn't convert is NULL, as in PartiQL.
+     * - `JSON_QUERY`: `json_extract`, and `json_array` for `WITH ARRAY WRAPPER` when the path finds an item.
+     * - `JSON_EXISTS`: `json_exists`.
+     * An input that is a string is checked with `json_valid` first, as PartiQL gives NULL (`JSON_EXISTS`: false) for
+     * text that isn't JSON.
+     */
+    @Suppress("DEPRECATION")
+    internal override fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> fn("json", call.text.expr)
+            is JsonCall.Value -> {
+                val input = call.input.expr
+                val path = str(call.path.toJsonPathDoubleQuoted())
+                val type = fn("json_type", input, path)
+                val text = fn("json_extract_string", input, path)
+                guardText(call, caseWhen(exprOr(eq(type, str("OBJECT")), eq(type, str("ARRAY"))), nullLit(), scalar(call, type, text)))
+            }
+            is JsonCall.Query -> {
+                val item = fn("json_extract", call.input.expr, str(call.path.toJsonPathDoubleQuoted()))
+                val wrapped = if (call.wrapper) caseWhen(isNull(item), nullLit(), fn("json_array", item)) else item
+                guardText(call, if (call.returnsJson) wrapped else exprCast(wrapped, DataType.VARCHAR()))
+            }
+            is JsonCall.Exists -> {
+                val input = call.input.expr
+                val exists = fn("json_exists", input, str(call.path.toJsonPathDoubleQuoted()))
+                if (call.input.type.code() == PType.JSON) {
+                    exists
+                } else {
+                    exprCase(
+                        null,
+                        listOf(exprCaseBranch(isNull(input), nullLit()), exprCaseBranch(fn("json_valid", input), exists)),
+                        bool(false),
+                    )
+                }
+            }
+        }
+
+    /**
+     * The scalar [text] as `JSON_VALUE`'s `RETURNING` type, with PartiQL's `CAST` from the scalar's JSON [type]: a
+     * number to an integer type rounds half to even (`round_even`), a boolean to a number is 1 or 0, and a number to
+     * `BOOLEAN` is true unless it is 0. Anything that doesn't convert is NULL.
+     */
+    private fun scalar(
+        call: JsonCall.Value,
+        type: Expr,
+        text: Expr,
+    ): Expr {
+        val target = call.returningType
+        return when (call.returning.code()) {
+            PType.STRING -> text
+            in INTEGER_TYPES ->
+                caseWhen(
+                    eq(type, str("BOOLEAN")),
+                    tryCast(tryCast(text, DataType.BOOL()), target),
+                    tryCast(fn("round_even", tryCast(text, DataType.DECIMAL(38, 9)), exprLit(Literal.intNum(0))), target),
+                )
+            PType.BOOL ->
+                caseWhen(
+                    exprOr(eq(type, str("BIGINT")), exprOr(eq(type, str("UBIGINT")), eq(type, str("DOUBLE")))),
+                    tryCast(tryCast(text, DataType.DOUBLE_PRECISION()), target),
+                    tryCast(text, target),
+                )
+            else -> tryCast(text, target)
+        }
+    }
+
+    /** For an input that is a string, [result] where it is valid JSON, and NULL otherwise. */
+    private fun guardText(
+        call: JsonCall,
+        result: Expr,
+    ): Expr {
+        val input =
+            when (call) {
+                is JsonCall.Value -> call.input
+                is JsonCall.Query -> call.input
+                else -> return result
+            }
+        return if (input.type.code() == PType.JSON) result else caseWhen(fn("json_valid", input.expr), result)
     }
 }
