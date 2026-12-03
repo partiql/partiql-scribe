@@ -55,3 +55,60 @@ WITH RECURSIVE cnt(n) AS (
     SELECT CAST(cnt.n AS INT) + 1 FROM cnt WHERE cnt.n < 5
 )
 SELECT cnt.n FROM cnt;
+
+--#[with-recursive-06]
+-- A WITH RECURSIVE clause without a recursive element keeps RECURSIVE, as it has column lists
+WITH RECURSIVE a(x) AS (SELECT t.b FROM SIMPLE_T AS t)
+SELECT a.x FROM a;
+
+--#[with-recursive-07]
+-- Several non-recursive and recursive operands
+WITH RECURSIVE cnt(n) AS (
+    SELECT 1 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT 10 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT cnt.n + 1 FROM cnt WHERE cnt.n < 3
+    UNION ALL
+    SELECT cnt.n + 2 FROM cnt WHERE cnt.n > 9 AND cnt.n < 12
+)
+SELECT cnt.n FROM cnt;
+
+--#[with-recursive-08]
+-- A recursive element within a subquery
+SELECT t.b FROM SIMPLE_T AS t
+WHERE t.b IN (
+    WITH RECURSIVE cnt(n) AS (
+        SELECT 0 FROM SIMPLE_T AS s WHERE s.b = 0
+        UNION ALL
+        SELECT cnt.n + 1 FROM cnt WHERE cnt.n < 1
+    )
+    SELECT cnt.n FROM cnt
+);
+
+--#[with-recursive-09]
+-- SELECT DISTINCT in the recursive operand of a UNION ALL
+WITH RECURSIVE cnt(n) AS (
+    SELECT 1 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT DISTINCT cnt.n + 1 FROM cnt WHERE cnt.n < 3
+)
+SELECT cnt.n FROM cnt;
+
+--#[with-recursive-10]
+-- A delimited element name, referenced with a regular name
+WITH RECURSIVE "Cnt"(n) AS (
+    SELECT 1 FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT c.n + 1 FROM cnt AS c WHERE c.n < 3
+)
+SELECT c.n FROM "Cnt" AS c;
+
+--#[with-recursive-11]
+-- A lateral path over the recursive reference
+WITH RECURSIVE expand(arr, x, d) AS (
+    SELECT t."array", 0, 0 FROM T AS t
+    UNION ALL
+    SELECT e."arr", v, e.d + 1 FROM expand AS e, e."arr" AS v WHERE e.d < 1
+)
+SELECT ex.x FROM expand AS ex;

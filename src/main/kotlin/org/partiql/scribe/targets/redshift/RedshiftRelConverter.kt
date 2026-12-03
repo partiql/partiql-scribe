@@ -31,6 +31,11 @@ public open class RedshiftRelConverter(
     override val selectValueSupported: Boolean = false
 
     /**
+     * Redshift supports a single recursive query in a recursive common table expression.
+     */
+    override val multipleRecursiveOperandsSupported: Boolean = false
+
+    /**
      * Redshift only supports UNION ALL within a recursive common table expression ("UNION is not supported in Recursive
      * CTE"). UNION is not rewritten to UNION ALL, as that changes the result if the recursion produces duplicate rows
      * (and need not terminate).
