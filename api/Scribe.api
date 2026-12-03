@@ -202,6 +202,7 @@ public class org/partiql/scribe/sql/RelConverter : org/partiql/plan/OperatorVisi
 	public fun defaultReturn (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 	public synthetic fun defaultVisit (Lorg/partiql/plan/Operator;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun defaultVisit (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
+	protected fun getMultipleNonRecursiveOperandsSupported ()Z
 	protected fun getMultipleRecursiveOperandsSupported ()Z
 	public synthetic fun visitAggregate (Lorg/partiql/plan/rel/RelAggregate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitAggregate (Lorg/partiql/plan/rel/RelAggregate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
@@ -588,6 +589,7 @@ public class org/partiql/scribe/targets/redshift/RedshiftPlanToAst : org/partiql
 public class org/partiql/scribe/targets/redshift/RedshiftRelConverter : org/partiql/scribe/sql/RelConverter {
 	public fun <init> (Lorg/partiql/scribe/targets/redshift/RedshiftPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;)V
 	public synthetic fun <init> (Lorg/partiql/scribe/targets/redshift/RedshiftPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	protected fun getMultipleNonRecursiveOperandsSupported ()Z
 	protected fun getMultipleRecursiveOperandsSupported ()Z
 	public synthetic fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
@@ -595,6 +597,8 @@ public class org/partiql/scribe/targets/redshift/RedshiftRelConverter : org/part
 	public fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 	public synthetic fun visitWindow (Lorg/partiql/plan/rel/RelWindow;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitWindow (Lorg/partiql/plan/rel/RelWindow;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
+	public synthetic fun visitWith (Lorg/partiql/plan/rel/RelWith;Ljava/lang/Object;)Ljava/lang/Object;
+	public fun visitWith (Lorg/partiql/plan/rel/RelWith;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 }
 
 public class org/partiql/scribe/targets/redshift/RedshiftRewriter : org/partiql/plan/OperatorRewriter {
