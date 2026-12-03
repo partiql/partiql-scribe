@@ -46,3 +46,12 @@ WITH RECURSIVE cnt(n) AS (
     SELECT cnt.n + 1 FROM cnt WHERE cnt.n < 3
 )
 SELECT c1.n AS n1, c2.n AS n2 FROM cnt AS c1 INNER JOIN cnt AS c2 ON c1.n = c2.n;
+
+--#[with-recursive-05]
+-- The recursive operand is cast to the (wider) column type of the non-recursive operand
+WITH RECURSIVE cnt(n) AS (
+    SELECT CAST(1 AS BIGINT) FROM SIMPLE_T AS t WHERE t.b = 0
+    UNION ALL
+    SELECT CAST(cnt.n AS INT) + 1 FROM cnt WHERE cnt.n < 5
+)
+SELECT cnt.n FROM cnt;
