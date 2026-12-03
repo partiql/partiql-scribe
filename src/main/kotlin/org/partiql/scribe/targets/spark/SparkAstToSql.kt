@@ -245,6 +245,8 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
         tail: SqlBlock,
     ): SqlBlock {
         return when (node.code()) {
+            // Spark has no BOOL type name
+            DataType.BOOL -> tail concat "BOOLEAN"
             DataType.INT2 -> tail concat "SMALLINT"
             DataType.INT4 -> tail concat "INT"
             DataType.INT8 -> tail concat "BIGINT"
