@@ -909,7 +909,9 @@ public open class RelConverter(
         querySet.with =
             Ast.with(
                 elements = withElements,
-                isRecursive = rel.elements.any { (it.representation as? RexSelect)?.input is RelRecursiveUnion },
+                // The planner only accepts a column list in a WITH RECURSIVE clause, which may have no recursive element.
+                isRecursive =
+                    rel.elements.any { it.columns != null || (it.representation as? RexSelect)?.input is RelRecursiveUnion },
             )
         return querySet
     }
@@ -928,19 +930,36 @@ public open class RelConverter(
         val columns = rel.type.fields.single().type.fields.map { it.name }
         val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
         val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
-        val operands =
-            (operands(seed) + operands(recursive)).map { visit(it, ctx).toExprQuerySet() }
+        val seeds = operands(seed).map { visit(it, ctx).toExprQuerySet() }
+        val recursives = operands(recursive).map { visit(it, ctx).toExprQuerySet() }
+        if (recursives.size > 1 && !multipleRecursiveOperandsSupported) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "The target does not support several recursive operands in the recursive common table expression ${rel.name}",
+                ),
+            )
+        }
         val setOp =
             SetOp.builder()
                 .setOpType(SetOpType.UNION())
                 .setq(if (rel.isAll) SetQuantifier.ALL() else SetQuantifier.DISTINCT())
                 .build()
-        var query = ExprQuerySetFactory(QueryBodySetOpFactory(lhs = operands[0], rhs = operands[1], setOp = setOp))
-        for (operand in operands.drop(2)) {
-            query = ExprQuerySetFactory(QueryBodySetOpFactory(lhs = query.toExprQuerySet(), rhs = operand, setOp = setOp))
+        // Engines require exactly two operands, the non-recursive and the recursive one, so each kind is grouped:
+        // `(seed_1 UNION ALL seed_2) UNION ALL (recursive_1 UNION ALL recursive_2)`.
+        val chain = { queries: List<ExprQuerySet> ->
+            queries.drop(1).fold(queries.first()) { lhs, rhs ->
+                ExprQuerySetFactory(QueryBodySetOpFactory(lhs = lhs, rhs = rhs, setOp = setOp)).toExprQuerySet()
+            }
         }
-        return query
+        return ExprQuerySetFactory(QueryBodySetOpFactory(lhs = chain(seeds), rhs = chain(recursives), setOp = setOp))
     }
+
+    /**
+     * Whether the target supports several recursive operands in a recursive common table expression, e.g.
+     * `seed UNION ALL (recursive_1 UNION ALL recursive_2)`, where each recursive operand references the element.
+     */
+    protected open val multipleRecursiveOperandsSupported: Boolean = true
 
     private fun invalidRecursiveUnion(rel: RelRecursiveUnion): Nothing =
         listener.reportAndThrow(

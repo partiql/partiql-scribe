@@ -24,6 +24,11 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
 ) {
     override val selectValueSupported: Boolean = false
 
+    /**
+     * Trino rejects several recursive references in the step relation of a recursion.
+     */
+    override val multipleRecursiveOperandsSupported: Boolean = false
+
     internal companion object {
         val MARKER_UNNEST = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}UNNEST"
         val MARKER_LATERAL = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}LATERAL"
