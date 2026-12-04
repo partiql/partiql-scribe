@@ -3,11 +3,16 @@ package org.partiql.scribe.targets.redshift
 import org.partiql.ast.Ast.exprWindowFunction
 import org.partiql.ast.expr.Expr
 import org.partiql.plan.WindowFunctionNode
+import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelCorrelate
+import org.partiql.plan.rel.RelDistinct
 import org.partiql.plan.rel.RelFilter
+import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rel.RelScan
 import org.partiql.plan.rel.RelWindow
+import org.partiql.plan.rel.RelWith
 import org.partiql.plan.rex.RexLit
+import org.partiql.plan.rex.RexSelect
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.ExprQuerySetFactory
@@ -28,6 +33,69 @@ public open class RedshiftRelConverter(
         outer,
     ) {
     override val selectValueSupported: Boolean = false
+
+    /**
+     * Redshift does not support a recursive common table expression within a subquery ("Recursive CTE in subquery are
+     * not supported").
+     */
+    override fun visitWith(
+        rel: RelWith,
+        ctx: Unit,
+    ): ExprQuerySetFactory {
+        val recursive = rel.elements.any { (it.representation as? RexSelect)?.input is RelRecursiveUnion }
+        // The root query has a single (empty) enclosing scope; a subquery has more (see RexConverter.visitSelect).
+        if (recursive && outer.size > 1) {
+            unsupportedRecursion("a recursive common table expression within a subquery")
+        }
+        return super.visitWith(rel, ctx)
+    }
+
+    /**
+     * Redshift only supports UNION ALL within a recursive common table expression ("UNION is not supported in Recursive
+     * CTE"). UNION is not rewritten to UNION ALL, as that changes the result if the recursion produces duplicate rows
+     * (and need not terminate).
+     */
+    override fun visitRecursiveUnion(
+        rel: RelRecursiveUnion,
+        ctx: Unit,
+    ): ExprQuerySetFactory {
+        // "The recursive subquery of CTE ... can not have distinct clause", and "Unnesting in recursive CTEs is not
+        // supported yet".
+        // "Recursive CTE must be a union all of two subqueries".
+        val operands = recursiveOperands(rel)
+        if (operands.seeds.size > 1 || operands.recursives.size > 1) {
+            unsupportedRecursion("several non-recursive or recursive operands in a recursive common table expression")
+        }
+        if (rel.recursive.contains { it is RelDistinct }) {
+            unsupportedRecursion("DISTINCT in the recursive operand of a recursive common table expression")
+        }
+        if (rel.recursive.contains { it is RelCorrelate }) {
+            unsupportedRecursion("a lateral join (unnesting) in the recursive operand of a recursive common table expression")
+        }
+        if (!rel.isAll) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "Redshift does not support UNION (DISTINCT) in a recursive common table expression; use UNION ALL",
+                ),
+            )
+        }
+        return super.visitRecursiveUnion(rel, ctx)
+    }
+
+    private fun unsupportedRecursion(feature: String): Nothing =
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                message = "Redshift does not support $feature",
+            ),
+        )
+
+    /**
+     * Returns true if this relation, or a relation it contains (excluding subqueries), matches [predicate].
+     */
+    private fun Rel.contains(predicate: (Rel) -> Boolean): Boolean =
+        predicate(this) || operands.flatMap { it.toList() }.filterIsInstance<Rel>().any { it.contains(predicate) }
 
     override fun visitCorrelate(
         rel: RelCorrelate,
