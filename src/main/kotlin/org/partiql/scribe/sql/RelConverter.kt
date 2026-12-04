@@ -895,14 +895,14 @@ public open class RelConverter(
                 val representation = element.representation
                 val query =
                     when {
-                        columns == null -> representation
+                        columns.isEmpty() -> representation
                         (representation as? RexSelect)?.input is RelRecursiveUnion -> representation
                         else -> (renamedInput(representation, columns) as? RelScan)?.rex ?: representation
                     }
                 withListElement(
                     queryName = Identifier.Simple.delimited(name),
                     asQuery = rexConverter.apply(query) as ExprQuerySet,
-                    columnList = columns?.map { Identifier.Simple.delimited(it) },
+                    columnList = columns.takeIf { it.isNotEmpty() }?.map { Identifier.Simple.delimited(it) },
                 )
             }
         val querySet = transform.getRelConverter(outer + listOf(withLocals)).visit(rel.input, ctx)
@@ -911,7 +911,7 @@ public open class RelConverter(
                 elements = withElements,
                 // The planner only accepts a column list in a WITH RECURSIVE clause, which may have no recursive element.
                 isRecursive =
-                    rel.elements.any { it.columns != null || (it.representation as? RexSelect)?.input is RelRecursiveUnion },
+                    rel.elements.any { it.columns.isNotEmpty() || (it.representation as? RexSelect)?.input is RelRecursiveUnion },
             )
         return querySet
     }
