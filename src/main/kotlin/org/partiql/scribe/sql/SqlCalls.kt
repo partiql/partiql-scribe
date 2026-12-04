@@ -40,6 +40,7 @@ import org.partiql.ast.expr.JsonWrapper
 import org.partiql.ast.expr.SessionAttribute
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.plan.RoutineRef
+import org.partiql.scribe.HIDDEN_FN_PREFIX
 import org.partiql.scribe.MARKER_EXISTS
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -203,7 +204,7 @@ public abstract class SqlCalls(context: ScribeContext) {
         )
 
     private fun removeSystemPrefix(name: String): String {
-        return name.removePrefix("\uFDEF")
+        return name.removePrefix(HIDDEN_FN_PREFIX)
     }
 
     public fun retarget(
@@ -223,7 +224,8 @@ public abstract class SqlCalls(context: ScribeContext) {
 
     /**
      * Translates a SQL/JSON operator. By default it is written in SQL:2023's syntax, as PartiQL reads it; each engine
-     * target overrides this with its own functions.
+     * target overrides this with its own functions. It is `internal` while the operators are experimental
+     * (https://github.com/partiql/partiql-scribe/issues/269).
      */
     @Suppress("DEPRECATION")
     internal open fun json(call: JsonCall): Expr =

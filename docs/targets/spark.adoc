@@ -5,7 +5,8 @@
 
 PartiQL string literals have no backslash escapes, and `LIKE` without `ESCAPE` has no escape character. Spark reads a
 backslash as an escape in both places, so Scribe doubles each backslash in string literals and escapes backslashes in
-`LIKE` patterns that have no `ESCAPE` clause.
+`LIKE` patterns that have no `ESCAPE` clause. Spark reads `'it''s'` as two adjacent literals, which it concatenates to
+`its`, so Scribe writes a `'` as the escape `\u0027`.
 
 .Backslash Escaping
 [cols="1m,1m",grid=rows,frame=all]
@@ -14,6 +15,9 @@ backslash as an escape in both places, so Scribe doubles each backslash in strin
 
 | 'C:\temp\n'
 | 'C:\\temp\\n'
+
+| 'it''s'
+| 'it\u0027s'
 
 | c LIKE 'a\_%'
 | c LIKE 'a\\\\_%'
@@ -24,3 +28,49 @@ backslash as an escape in both places, so Scribe doubles each backslash in strin
 
 This assumes the default `spark.sql.parser.escapedStringLiterals=false`. With `true`, Spark reads string literals
 without backslash escapes, so the doubled backslashes change the value.
+
+[#sql-json-operators]
+== SQL/JSON Operators
+
+Spark has no JSON type, so a value of type `JSON` is its JSON text, and Scribe uses Spark's JSON string functions,
+checked on Spark 3.5. Each operator reads the item at its path with
+`get_json_object('[' || input || ']', '$[*]' || path)`, which keeps a string's quotes, and binds that item to a lambda
+variable with `element_at(transform(array(item), j -> ...), 1)`, so each input is written once. A string input is read only when it is one JSON value, with the same check as `JSON(text)`, so text such as `{"a":1}]x` gives NULL.
+
+.SQL/JSON Operators
+[cols="1m,3",grid=rows,frame=all]
+|===
+| PartiQL | Spark
+
+| JSON(text)
+| `text`, or `raise_error` when it isn't JSON text (`json_array_length` checks it)
+
+| JSON_VALUE(input, path RETURNING type)
+| The item's scalar text, cast to `type`. An object, an array or `null` gives NULL.
+
+| JSON_QUERY(input, path [WITH ARRAY WRAPPER])
+| The item's JSON text. A path that ends in a member checks the parent with `json_object_keys`, so a member that holds
+`null` gives `null`.
+
+| JSON_EXISTS(input, path)
+| Whether the item exists, with the same check for a member that holds `null`
+
+| FROM json AS x
+| `LATERAL VIEW EXPLODE` of the elements' JSON text, or `raise_error` when the value isn't an array
+|===
+
+Paths in lax mode with `.member`, `."member"` and `[n]` steps are translated; anything else is an
+`UNSUPPORTED_PLAN_TO_AST_CONVERSION` error. A member name is also an error when it is empty, starts with whitespace, is
+`*`, or has a `'` together with a `.` or a `[`, because Spark's JSONPath can't express it. PartiQL treats a value that
+isn't an array as a one-element bag in permissive mode; Spark raises an error, as PartiQL does in type checking mode.
+
+These results differ from PartiQL:
+
+* Lax mode isn't applied: a member step on an array, or an index step on a value that isn't an array, finds no item.
+* Spark reads a JSON number with a fraction or an exponent as a `DOUBLE`. One with more than 17 significant digits is
+rounded, and the number's text is Spark's: `1.10` is `1.1`, and `1e3` is `1000.0`.
+* Spark's parser accepts single-quoted strings and unescaped control characters.
+* `JSON_VALUE ... RETURNING` a number reads a string with Spark's `CAST`, which doesn't read every form PartiQL does,
+such as `"0x10"`.
+* `JSON_VALUE ... RETURNING` an integer rounds from 19 fractional digits, so a string with more digits can round
+differently.

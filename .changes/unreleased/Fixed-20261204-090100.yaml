@@ -1,5 +1,5 @@
 kind: Fixed
-body: Spark target writes `BOOLEAN` for the `BOOL` type, which Spark rejects, as in `CAST(x AS BOOLEAN)`.
-time: 2026-12-04T09:01:00.000000-08:00
+body: "Spark target: fixed `CAST(x AS BOOL)`, which Spark rejects, to write `CAST(x AS BOOLEAN)`."
+time: 2026-12-03T17:01:00.000000-08:00
 custom:
     Author: XuechunHHH

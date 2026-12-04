@@ -195,3 +195,6 @@ SELECT "p" AS "p" FROM "default"."T" AS "E" INNER JOIN "E"['array'] AS "p" ON "p
 
 --#[join-50]
 SELECT "p" AS "p" FROM "default"."T" AS "E" INNER JOIN "E"['array'] AS "p" ON ("p" > 1) OR ("p" < 0) WHERE "E"['b'] > 0;
+
+--#[join-51]
+SELECT "E"['a'] AS "a", "item" AS "item", "T2"['c'] AS "c" FROM "default"."T" AS "E" INNER JOIN "E"['array'] AS "item" ON true INNER JOIN "default"."T" AS "T2" ON true;

@@ -1,9 +1,12 @@
 package org.partiql.scribe.targets.spark
 
+import org.partiql.ast.Ast.exprCase
+import org.partiql.ast.Ast.exprCaseBranch
 import org.partiql.ast.Ast.from
 import org.partiql.ast.Ast.fromExpr
 import org.partiql.ast.FromType
 import org.partiql.ast.Identifier
+import org.partiql.ast.expr.Expr
 import org.partiql.plan.WindowFunctionNode
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelFilter
@@ -15,9 +18,12 @@ import org.partiql.scribe.sql.ExprQuerySetFactory
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.andPredicate
-import org.partiql.scribe.sql.utils.fn
+import org.partiql.scribe.sql.utils.JsonSql.fn
+import org.partiql.scribe.sql.utils.JsonSql.isNotNull
+import org.partiql.scribe.sql.utils.JsonSql.str
 import org.partiql.scribe.sql.utils.isUnknown
-import org.partiql.scribe.sql.utils.str
+import org.partiql.scribe.targets.spark.SparkJson.bind
+import org.partiql.scribe.targets.spark.SparkJson.elements
 import org.partiql.spi.function.Agg
 import org.partiql.spi.types.PType
 
@@ -44,7 +50,33 @@ public open class SparkRelConverter(transform: SparkPlanToAst, context: ScribeCo
         }
     }
 
+    /**
+     * The elements of [json], a value of type JSON, which is JSON text in Spark: each is its JSON text, with a string's
+     * quotes ([SparkJson.elements]). PartiQL treats a value that isn't an array as a one-element bag in permissive
+     * mode and raises an error in type checking mode; Spark raises an error. SQL NULL gives no rows.
+     */
+    private fun jsonElements(json: Expr): Expr {
+        listener.report(ScribeProblem.simpleInfo(ScribeProblem.TRANSLATION_INFO, FROM_JSON_INFO))
+        return bind(json) { array ->
+            exprCase(
+                null,
+                listOf(
+                    exprCaseBranch(isNotNull(fn("json_array_length", array)), elements(array)),
+                    exprCaseBranch(isNotNull(array), fn("raise_error", str(FROM_NOT_ARRAY))),
+                ),
+                null,
+            )
+        }
+    }
+
     internal companion object {
+        /** The raise_error message of `FROM` over a value of type JSON that isn't an array. */
+        private const val FROM_NOT_ARRAY = "FROM over a value of type JSON that is not an array"
+
+        private const val FROM_JSON_INFO =
+            "FROM over a value of type JSON was translated to Spark's get_json_object, which reads a JSON number " +
+                "with a fraction or an exponent as a DOUBLE and writes it as Spark writes a DOUBLE"
+
         val MARKER_EXPLODE = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}EXPLODE"
         val MARKER_LATERAL = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}LATERAL"
     }
@@ -167,12 +199,7 @@ public open class SparkRelConverter(transform: SparkPlanToAst, context: ScribeCo
         val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
         val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
         val rexConverter = transform.getRexConverter(rhsLocals)
-        // A value of type JSON is JSON text in Spark: an array of it is read with from_json, so each element is its JSON
-        // text, except a string, which is the string without its quotes. Text that isn't an array gives no rows.
-        val arrayExpr =
-            rexConverter.apply(rhsScan.rex).let {
-                if (rexType.code() == PType.JSON) fn("from_json", it, str("array<string>")) else it
-            }
+        val arrayExpr = rexConverter.apply(rhsScan.rex).let { if (rexType.code() == PType.JSON) jsonElements(it) else it }
 
         // Create EXPLODE(arrayExpr) call
         val explodeCall =

@@ -1,0 +1,5 @@
+kind: Fixed
+body: "Spark target: fixed a `'` in a string literal, which was written as `''` and read by Spark as two concatenated literals, to be written as `\\u0027` ([#272](https://github.com/partiql/partiql-scribe/issues/272))."
+time: 2026-12-03T17:03:00.000000-08:00
+custom:
+    Author: XuechunHHH
