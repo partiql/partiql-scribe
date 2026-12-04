@@ -89,6 +89,7 @@ import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.scribe.sql.utils.toIdentifier
 import org.partiql.scribe.sql.utils.unsupported
 import org.partiql.spi.function.Agg
+import org.partiql.spi.types.PType
 
 /**
  * Data class to hold the state to create an [ExprQuerySet].
@@ -182,6 +183,33 @@ public open class RelConverter(
 ) : OperatorVisitor<ExprQuerySetFactory, Unit> {
     internal val listener = context.getProblemListener()
 
+    /** True for JSON, and for a row, a struct, an array or a bag that holds a value of type JSON. */
+    private fun PType.containsJson(): Boolean =
+        when (code()) {
+            PType.JSON -> true
+            PType.ROW -> fields.any { it.type.containsJson() }
+            PType.ARRAY, PType.BAG -> typeParameter.containsJson()
+            else -> false
+        }
+
+    /**
+     * Grouping, ordering or deduplicating a value of type JSON compares it, which the JSON type RFC
+     * (partiql/partiql-lang#107) doesn't specify yet, and PLK raises FEATURE_NOT_SUPPORTED for it. So it is an error
+     * rather than each engine's own comparison.
+     */
+    private fun rejectJson(
+        types: List<PType>,
+        operation: String,
+    ) {
+        if (types.none { it.containsJson() }) return
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                message = "$operation a value of type JSON is not supported",
+            ),
+        )
+    }
+
     /**
      * Whether the target can emit `SELECT VALUE`. Only PartiQL can; SQL targets reject a `SELECT VALUE` that can't be
      * rewritten to a SELECT list instead of emitting it (#203).
@@ -230,6 +258,7 @@ public open class RelConverter(
         rel: RelAggregate,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.groups.map { it.type.pType }, "Grouping by")
         val sfw = visitRelSFW(rel.input, ctx)
         val rexToSql = transform.getRexConverter(Locals(rel.input.type.fields.toList(), outer = outer))
         if (rel.groups.isNotEmpty()) {
@@ -332,6 +361,7 @@ public open class RelConverter(
         rel: RelDistinct,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.input.type.fields.map { it.type }, "DISTINCT over")
         val inputQuerySet = visit(rel.input, ctx)
         val sfw = inputQuerySet.queryBody as QueryBodySFWFactory
         sfw.select =
@@ -720,6 +750,7 @@ public open class RelConverter(
         rel: RelSort,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.collations.map { it.column.type.pType }, "Ordering by")
         val input = visit(rel.input, Unit)
 
         val locals =
@@ -769,6 +800,7 @@ public open class RelConverter(
         isAll: Boolean,
         setOpType: SetOpType,
     ): ExprQuerySetFactory {
+        if (!isAll) rejectJson(left.type.fields.map { it.type }, "UNION, INTERSECT or EXCEPT without ALL over")
         val lhs = visit(left, Unit) // ctx as second arg
         val rhs = visit(right, Unit) // ctx as second arg
         val setq =

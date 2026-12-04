@@ -1,0 +1,5 @@
+kind: Changed
+body: "Changed to `partiql-lang-kotlin` 1.9.0, which plans the experimental SQL/JSON operators (see its [CHANGELOG](https://github.com/partiql/partiql-lang-kotlin/blob/v1.9.0/CHANGELOG.md))."
+time: 2026-12-03T17:00:00.000000-08:00
+custom:
+    Author: XuechunHHH

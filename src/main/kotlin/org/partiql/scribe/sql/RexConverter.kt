@@ -56,6 +56,7 @@ import org.partiql.plan.rex.RexSubqueryIn
 import org.partiql.plan.rex.RexSubqueryTest
 import org.partiql.plan.rex.RexTable
 import org.partiql.plan.rex.RexVar
+import org.partiql.scribe.HIDDEN_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.problems.ScribeProblemListener
@@ -168,6 +169,9 @@ public class Locals(
     }
 }
 
+/** The comparison functions and operators, by name without [HIDDEN_FN_PREFIX]. */
+private val COMPARISONS = setOf("eq", "ne", "lt", "lte", "gt", "gte", "between", "in_collection", "sql_in_collection")
+
 private const val UNSPECIFIED_LENGTH = "UNSPECIFIED_LENGTH"
 private const val UNSPECIFIED_PRECISION = "UNSPECIFIED_PRECISION"
 private const val UNSPECIFIED_SCALE = "UNSPECIFIED_SCALE"
@@ -239,9 +243,65 @@ public open class RexConverter(
         rex: RexCall,
         ctx: Unit,
     ): Expr {
+        hiddenJsonCall(rex)?.let { return it }
+        rejectJsonComparison(rex)
         val fn = rex.function
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
+    }
+
+    /**
+     * PLK lowers the SQL/JSON operators to hidden functions, which a target translates from a [JsonCall]; it also wraps
+     * the root of some path wildcards in a hidden check, which no target translates. Returns null for any other call.
+     */
+    internal fun hiddenJsonCall(rex: RexCall): Expr? {
+        val name = rex.function.signature.name
+        if (name == JsonCalls.PATH_WILDCARD_CHECK) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "A [*] or .* path step on a value whose type isn't known when the query is compiled is not supported yet",
+                ),
+            )
+        }
+        if (!JsonCalls.isJsonOperator(name)) return null
+        if (jsonNesting == JsonCalls.MAX_NESTING) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "More than ${JsonCalls.MAX_NESTING} SQL/JSON operators nested in one another is not supported",
+                ),
+            )
+        }
+        jsonNesting++
+        try {
+            val call = JsonCalls.read(rex, listener, { SqlArg(visitRex(it, Unit), it.type.pType) }, { it.toDataType() })
+            return transform.getJson(call)
+        } finally {
+            jsonNesting--
+        }
+    }
+
+    /** How many SQL/JSON operators enclose the one being converted. */
+    private var jsonNesting = 0
+
+    /**
+     * Comparing, grouping or ordering a value of type JSON isn't specified by the JSON type RFC (partiql/partiql-lang#107)
+     * yet, and PLK raises FEATURE_NOT_SUPPORTED for it, so a comparison with an operand of type JSON is an error rather
+     * than each engine's own comparison.
+     */
+    internal fun rejectJsonComparison(rex: RexCall) {
+        val name = rex.function.signature.name.removePrefix(HIDDEN_FN_PREFIX)
+        // The planner casts a comparison's operands to DYNAMIC, so the operand of type JSON is under that cast.
+        val isJson = { arg: Rex -> arg.type.pType.code() == PType.JSON || (arg as? RexCast)?.operand?.type?.pType?.code() == PType.JSON }
+        if (name in COMPARISONS && rex.args.any(isJson)) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "Comparing a value of type JSON is not supported",
+                ),
+            )
+        }
     }
 
     override fun visitCase(

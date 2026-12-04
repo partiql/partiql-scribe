@@ -95,10 +95,10 @@ SELECT CAST(1 AS DOUBLE) AS `res` FROM `default`.`T` AS `T`;
 
 -- <boolean type>
 --#[cast-30]
-SELECT CAST(true AS BOOL) AS `res` FROM `default`.`T` AS `T`;
+SELECT CAST(true AS BOOLEAN) AS `res` FROM `default`.`T` AS `T`;
 
 --#[cast-31]
-SELECT CAST(true AS BOOL) AS `res` FROM `default`.`T` AS `T`;
+SELECT CAST(true AS BOOLEAN) AS `res` FROM `default`.`T` AS `T`;
 
 -- <datetime type>
 --#[cast-32]

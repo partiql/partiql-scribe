@@ -215,3 +215,42 @@ IMPORTANT: This section assumes UTF-8 encoding.
 | MISSING
 
 |===
+
+[#sql-json-operators]
+== SQL/JSON Operators
+
+Trino has SQL:2023's `JSON_VALUE`, `JSON_QUERY` and `JSON_EXISTS` with lax paths, so Scribe writes them as PartiQL
+does, with these changes. `JSON(text)` is `json_parse(text)`. An input of type JSON is passed as `json_format(input)`,
+as Amazon Athena engine 3 rejects a `json` input. A quoted member name in a path is written as Trino reads
+it: a backslash is itself and a `"` is doubled. `RETURNING` an integer type reads the item as `DECIMAL(38,19)` and rounds
+it half to even, as PartiQL's `CAST` does; Trino's own conversion rounds half away from zero and gives NULL for a string
+such as `"1.5"`. `RETURNING CHAR(n)` or `VARCHAR(n)` casts the item's text, which truncates it as PartiQL does.
+
+.SQL/JSON Translation
+[cols="1m,1m",grid=rows,frame=all]
+|===
+| PartiQL | Trino
+
+| JSON_VALUE(c, 'lax $."a\"b"')
+| JSON_VALUE(c, 'lax $."a""b"')
+
+| JSON_VALUE(c, 'lax $.a' RETURNING INT)
+| TRY_CAST(element_at(transform(ARRAY[JSON_VALUE(c, 'lax $.a' RETURNING DECIMAL(38,19))], n -> CASE WHEN abs(n % 1) = 0.5 THEN 2 * round(n / 2) ELSE round(n) END), 1) AS INT)
+
+| JSON_VALUE(c, 'lax $.a' RETURNING VARCHAR(10))
+| CAST(JSON_VALUE(c, 'lax $.a') AS VARCHAR(10))
+|===
+
+These results still differ from PartiQL:
+
+* `RETURNING` an integer type reads a string as Trino's `CAST` to `DECIMAL` does. `" 12 "` is NULL where PartiQL gives
+12, `".5"` is 0 where PartiQL gives NULL, and `"0x10"` is NULL where PartiQL gives 16.
+* `RETURNING` an integer type first rounds a number to 19 digits after the point, so a longer number within 5E-20 of a
+tie can round the other way.
+* `RETURNING REAL` of a number past REAL's range is Infinity, where PartiQL gives NULL.
+* A number written with an exponent, such as `1e3`, gives other text: `JSON_VALUE` gives `1.0E3` where PartiQL gives
+`1000.0`, and `JSON_QUERY` gives `1000.0` where PartiQL gives `1.0E3`.
+* `FROM` over a value of type JSON that isn't an array fails the query (`Cannot cast to array(json)`), as PartiQL does
+in strict mode. In permissive mode PartiQL gives one row with the value.
+* On Amazon Athena engine 3, `JSON_VALUE ... RETURNING` an integer type on an element of `FROM` over a value of type JSON
+fails with an internal error (https://github.com/partiql/partiql-scribe/issues/273).
