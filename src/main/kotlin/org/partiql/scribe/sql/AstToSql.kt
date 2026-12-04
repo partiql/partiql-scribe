@@ -16,6 +16,7 @@ import org.partiql.scribe.MARKER_JSON_ARRAY
 import org.partiql.scribe.MARKER_TRY_CAST
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
+import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.quoteIdentifier
 
@@ -88,6 +89,9 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
             current = part.next
         }
     }
+
+    private fun internalError(message: String): Nothing =
+        context.getProblemListener().reportAndThrow(ScribeProblem.simpleError(ScribeProblem.INTERNAL_ERROR, message))
 
     /** The target's array of JSON type, which `FROM` over an SQL/JSON array casts to before `UNNEST`. */
     internal open val jsonArrayType: String? = null
@@ -196,11 +200,12 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
             return visitExpr(node.args[0], tail concat "EXISTS (") concat ")"
         }
         if (fnName == MARKER_JSON_ARRAY) {
-            val type = jsonArrayType ?: error("$fnName is not rendered for this target")
+            val type = jsonArrayType ?: internalError("$fnName has no array of JSON type for this target")
             return visitExpr(node.args[0], tail concat "CAST(") concat " AS $type)"
         }
         if (fnName == MARKER_TRY_CAST) {
-            return visitExprCast(node.args[0] as ExprCast, tail concat "TRY_")
+            val cast = node.args.singleOrNull() as? ExprCast ?: internalError("$fnName takes one CAST")
+            return visitExprCast(cast, tail concat "TRY_")
         }
         if (fnName.startsWith(markerPrefix)) {
             val realName = fnName.removePrefix(markerPrefix)

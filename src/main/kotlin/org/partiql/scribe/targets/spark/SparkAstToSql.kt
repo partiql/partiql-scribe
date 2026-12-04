@@ -41,6 +41,11 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
      */
     override val identifierDelimiter: Char = '`'
 
+    private companion object {
+        /** A `'` in a Spark string literal: Spark reads `\uXXXX` as that UTF-16 code unit. */
+        private const val ESCAPED_QUOTE = "\\u0027"
+    }
+
     /**
      * Spark has no notion of case sensitivity, so every identifier, regular or delimited, is rendered delimited.
      */
@@ -50,12 +55,20 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
      * Spark reads `\` as an escape in string literals (by default,
      * `spark.sql.parser.escapedStringLiterals=false`); PartiQL does not. [SparkCalls] builds string literals with plain
      * values (e.g. the single-backslash regexes in `split`) and relies on this override to escape them, so a subclass
-     * that overrides this method should still call `super`.
+     * that overrides this method should still call `super`. A `'` is written as the escape `\u0027`: Spark reads
+     * `'it''s'` as the two adjacent literals `'it'` and `'s'`, which it concatenates to `its`. Spark also reads `\'`,
+     * but the PartiQL lexer that tests use to check the generated SQL doesn't
+     * (https://github.com/partiql/partiql-scribe/issues/272).
      */
     override fun visitExprLit(
         node: ExprLit,
         tail: SqlBlock,
-    ): SqlBlock = super.visitExprLit(escapeStringLiteral(node), tail)
+    ): SqlBlock {
+        val escaped = escapeStringLiteral(node)
+        val lit = escaped.lit
+        if (lit.code() != Literal.STRING) return super.visitExprLit(escaped, tail)
+        return tail concat "'${lit.stringValue().replace("'", ESCAPED_QUOTE)}'"
+    }
 
     private fun isExplodeMarker(ref: org.partiql.ast.FromTableRef): Boolean {
         if (ref !is FromExpr) return false
@@ -216,12 +229,14 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
         return when {
             node.function.identifier.text == "transform" -> {
                 // Spark's transform function uses `->` to separate between the element variable and the element expr.
+                // With four arguments, the lambda also has an index variable: `transform(array, (e, i) -> expr)`.
                 val arrayExpr = node.args[0].sql(dialect = this)
-                val elementVar = node.args[1].sql(dialect = this)
-                val elementExpr = node.args[2].sql(dialect = this)
+                val variables = node.args.subList(1, node.args.size - 1).map { it.sql(dialect = this) }
+                val elementExpr = node.args.last().sql(dialect = this)
+                val lambdaArgs = variables.singleOrNull() ?: variables.joinToString(", ", "(", ")")
                 var h = tail
                 h = visitIdentifier(node.function, h)
-                h = h concat "($arrayExpr, $elementVar -> $elementExpr)"
+                h = h concat "($arrayExpr, $lambdaArgs -> $elementExpr)"
                 h
             }
             else -> super.visitExprCall(node, tail)

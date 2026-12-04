@@ -1,7 +1,25 @@
 package org.partiql.scribe.targets.redshift
 
+import org.partiql.ast.Ast.exprLit
+import org.partiql.ast.Ast.exprPath
+import org.partiql.ast.Ast.exprPathStepField
+import org.partiql.ast.Ast.exprQuerySet
+import org.partiql.ast.Ast.exprVarRef
 import org.partiql.ast.Ast.exprWindowFunction
+import org.partiql.ast.Ast.from
+import org.partiql.ast.Ast.fromExpr
+import org.partiql.ast.Ast.fromJoin
+import org.partiql.ast.Ast.identifier
+import org.partiql.ast.Ast.queryBodySFW
+import org.partiql.ast.Ast.selectItemExpr
+import org.partiql.ast.Ast.selectItemStar
+import org.partiql.ast.Ast.selectList
+import org.partiql.ast.FromExpr
+import org.partiql.ast.FromType
+import org.partiql.ast.Identifier
+import org.partiql.ast.Literal
 import org.partiql.ast.expr.Expr
+import org.partiql.plan.JoinType
 import org.partiql.plan.WindowFunctionNode
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelFilter
@@ -17,6 +35,10 @@ import org.partiql.scribe.sql.RexConverter
 import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.spi.function.Agg
 import org.partiql.spi.types.PType
+import org.partiql.ast.JoinType as AstJoinType
+
+/** The prefix of the column that holds the value `FROM` iterates, named after the element variable. */
+private const val JSON_COLUMN_PREFIX = "__scribe_json_"
 
 public open class RedshiftRelConverter(
     transform: RedshiftPlanToAst,
@@ -53,18 +75,8 @@ public open class RedshiftRelConverter(
             )
         }
 
-        // Reject scalar types. A value of type JSON is SUPER, which Redshift unnests only from a path on a FROM variable;
-        // FROM JSON(text) would need a subquery that parses the text first, so it is an error for now.
         val rexType = rhsScan.rex.type.pType
-        if (rexType.code() == PType.JSON) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                    message = "FROM over a JSON value is not supported for Redshift yet",
-                ),
-            )
-        }
-        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG) {
+        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG && rexType.code() != PType.JSON) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
@@ -91,8 +103,67 @@ public open class RedshiftRelConverter(
             }
         }
 
+        if (rexType.code() == PType.JSON) return visitJsonCorrelate(rel, rhsScan)
+
         // Redshift supports PartiQL-style path navigation natively
         return super.visitCorrelate(rel, ctx)
+    }
+
+    /**
+     * `FROM o, <json> AS i` over a value of type JSON, which is a `SUPER` in Redshift. Redshift unnests a `SUPER` only
+     * from a path on a `FROM` variable, so the left side becomes a subquery that adds the value as a column, and the
+     * element variable unnests that column:
+     *
+     * ```
+     * FROM (SELECT "o".*, JSON_PARSE("o"."payload") AS "__scribe_json_i" FROM t AS "o") AS "o"
+     *     INNER JOIN "o"."__scribe_json_i" AS "i" ON true
+     * ```
+     *
+     * Each element is a `SUPER`, a value of type JSON. A value that isn't an array gives no rows, where PartiQL gives
+     * one row in permissive mode. The left side must be one `FROM` item with an alias.
+     */
+    private fun visitJsonCorrelate(
+        rel: RelCorrelate,
+        rhsScan: RelScan,
+    ): ExprQuerySetFactory {
+        val lhs = visitRelSFW(rel.left, Unit)
+        val lhsRef = assertNotNull(lhs.from).tableRefs.singleOrNull() as? FromExpr
+        val lhsAlias =
+            lhsRef?.asAlias
+                ?: unsupported("FROM over a value of type JSON is supported for Redshift only after a single FROM item with an alias")
+        val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
+        val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
+        val json = transform.getRexConverter(rhsLocals).apply(rhsScan.rex)
+
+        val itemAlias = rel.right.type.fields[0].name
+        val column = Identifier.Simple.delimited(JSON_COLUMN_PREFIX + itemAlias)
+        val lhsVar = exprVarRef(identifier(emptyList(), lhsAlias), isQualified = false)
+        val items = exprPath(lhsVar, listOf(exprPathStepField(column)))
+        val withJson =
+            exprQuerySet(
+                queryBodySFW(
+                    select = selectList(listOf(selectItemStar(lhsVar), selectItemExpr(json, column))),
+                    from = from(listOf(lhsRef)),
+                ),
+            )
+        val joinType =
+            when (rel.joinType.code()) {
+                JoinType.INNER -> AstJoinType.INNER()
+                JoinType.LEFT -> AstJoinType.LEFT()
+                else -> unsupported("Unsupported correlated join type: ${rel.joinType}")
+            }
+        lhs.from =
+            from(
+                listOf(
+                    fromJoin(
+                        lhs = fromExpr(withJson, FromType.SCAN(), lhsAlias),
+                        rhs = fromExpr(items, FromType.SCAN(), Identifier.Simple.delimited(itemAlias)),
+                        joinType = joinType,
+                        condition = exprLit(Literal.bool(true)),
+                    ),
+                ),
+            )
+        return ExprQuerySetFactory(queryBody = lhs)
     }
 
     /**

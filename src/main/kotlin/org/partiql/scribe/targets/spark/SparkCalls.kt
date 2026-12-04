@@ -1,12 +1,17 @@
 package org.partiql.scribe.targets.spark
 
+import org.partiql.ast.Ast.exprAnd
 import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprCase
 import org.partiql.ast.Ast.exprCaseBranch
 import org.partiql.ast.Ast.exprCast
+import org.partiql.ast.Ast.exprCoalesce
+import org.partiql.ast.Ast.exprInCollection
 import org.partiql.ast.Ast.exprLike
 import org.partiql.ast.Ast.exprLit
 import org.partiql.ast.Ast.exprOperator
+import org.partiql.ast.Ast.exprOr
+import org.partiql.ast.Ast.exprRowValue
 import org.partiql.ast.DataType
 import org.partiql.ast.DatetimeField
 import org.partiql.ast.Identifier
@@ -25,17 +30,21 @@ import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
 import org.partiql.scribe.sql.integerOperands
-import org.partiql.scribe.sql.utils.INTEGER_TYPES
-import org.partiql.scribe.sql.utils.caseWhen
-import org.partiql.scribe.sql.utils.concat
+import org.partiql.scribe.sql.utils.JsonSql.INTEGER_TYPES
+import org.partiql.scribe.sql.utils.JsonSql.bool
+import org.partiql.scribe.sql.utils.JsonSql.caseWhen
+import org.partiql.scribe.sql.utils.JsonSql.concat
+import org.partiql.scribe.sql.utils.JsonSql.eq
+import org.partiql.scribe.sql.utils.JsonSql.fn
+import org.partiql.scribe.sql.utils.JsonSql.isNotNull
+import org.partiql.scribe.sql.utils.JsonSql.isNull
+import org.partiql.scribe.sql.utils.JsonSql.ne
+import org.partiql.scribe.sql.utils.JsonSql.str
+import org.partiql.scribe.sql.utils.JsonSql.tryCast
 import org.partiql.scribe.sql.utils.escapeLikePattern
-import org.partiql.scribe.sql.utils.fn
-import org.partiql.scribe.sql.utils.isNotNull
-import org.partiql.scribe.sql.utils.isNull
-import org.partiql.scribe.sql.utils.nullLit
-import org.partiql.scribe.sql.utils.str
-import org.partiql.scribe.sql.utils.textToBoolean
-import org.partiql.scribe.sql.utils.tryCast
+import org.partiql.scribe.targets.spark.SparkJson.bind
+import org.partiql.scribe.targets.spark.SparkJson.item
+import org.partiql.scribe.targets.spark.SparkJson.wrap
 import org.partiql.spi.types.PType
 import java.math.BigDecimal
 
@@ -49,8 +58,33 @@ public open class SparkCalls(context: ScribeContext) : SqlCalls(context) {
          */
         private val REGEX_METACHARACTERS = setOf('\\', '.', '[', ']', '{', '}', '(', ')', '*', '+', '-', '?', '^', '$', '|')
 
-        /** The characters that end a member name or start another step in Spark's JSONPath, or need quotes. */
-        private val SPARK_PATH_SPECIAL = setOf('.', '[', ']', '\'', '"', '\\', '*', '$')
+        /** The raise_error message of `JSON(text)` for text that isn't JSON. */
+        private const val INVALID_JSON_TEXT = "The text of JSON(...) is not JSON text"
+
+        /** The JSON text of an SQL/JSON null. */
+        private const val JSON_NULL = "null"
+
+        /** The first characters of an item's JSON text that `JSON_VALUE` gives NULL for: an object, an array, `null`. */
+        private val NOT_SCALAR_STARTS = listOf("{", "[", "n")
+
+        /** The largest precision of a Spark DECIMAL. */
+        private const val DECIMAL_MAX_PRECISION = 38
+
+        /**
+         * The scale `JSON_VALUE ... RETURNING` an integer reads a number at before it rounds. It is the largest scale
+         * at which DECIMAL(38, scale) still holds every BIGINT (19 digits), and more than the 17 significant digits of
+         * the DOUBLE Spark reads a JSON number with a fraction as, so only a string with more fractional digits rounds
+         * twice.
+         */
+        private const val INTEGER_ROUNDING_SCALE = 19
+
+        private const val LENIENT_PARSE_INFO =
+            "JSON(...) was translated to a check with Spark's json_array_length, which also accepts single-quoted " +
+                "strings and unescaped control characters"
+
+        private const val NUMBER_INFO =
+            "Spark reads a JSON number with a fraction or an exponent as a DOUBLE, so one with more than 17 " +
+                "significant digits is rounded, and it is written as Spark writes a DOUBLE"
     }
 
     /**
@@ -594,66 +628,196 @@ public open class SparkCalls(context: ScribeContext) : SqlCalls(context) {
     }
 
     /**
-     * Spark 3.5's JSON string functions, which Spark 4.0 also has. Spark has no JSON
-     * type, so a value of type JSON is its JSON text, and `JSON(text)` is the text itself (it isn't checked). The path
-     * is in Spark's JSONPath syntax (`$.a['b c'][0]`). `get_json_object` gives NULL for text that isn't JSON, as
-     * PartiQL does. Known differences from PartiQL, which Spark's string functions can't tell apart:
-     * - `JSON_VALUE` of an object or an array gives its JSON text, not NULL.
-     * - `JSON_QUERY` of a string gives the string without its quotes, and of an SQL/JSON null gives NULL.
-     * - `JSON_VALUE` reads a string that looks like a number or a boolean, such as `"1"`, as one; a boolean to a number
-     *   is NULL.
-     * - `JSON_EXISTS` of a member that holds an SQL/JSON null is false.
-     * - Spark doesn't unwrap arrays in a path, which PartiQL's lax mode does.
+     * Spark's JSON string functions, checked on Spark 3.5; [SparkJson] has the builders. Spark has no JSON
+     * type, so a value of type JSON is its JSON text. Each operator reads the item at its path with [SparkJson.item],
+     * which keeps a string's quotes, so the item's type is known from its first character, and writes its input once
+     * with [SparkJson.bind]. `JSON(text)` checks the text and raises an error for text that isn't JSON. Known
+     * differences from PartiQL:
+     * - Lax mode isn't applied: a member step on an array, or an index step on a value that isn't an array, finds no
+     *   item.
+     * - A JSON number with a fraction or an exponent is a DOUBLE: one with more than 17 significant digits is rounded,
+     *   and its text is Spark's (`1.10` is `1.1`, `1e3` is `1000.0`).
+     * - Spark's parser accepts single-quoted strings and unescaped control characters. An operator over a string also
+     *   ignores text after the JSON when that text starts by closing the wrapping array, as in `1] x`; `JSON(text)`
+     *   rejects it.
+     * - `JSON_VALUE ... RETURNING` a number reads a string with Spark's `CAST`, which doesn't read every form PartiQL
+     *   does, such as `"0x10"`.
+     * - `JSON_VALUE ... RETURNING` an integer rounds half to even from the number at [INTEGER_ROUNDING_SCALE]
+     *   fractional digits, so a string with more digits than that can round differently.
      */
     internal override fun json(call: JsonCall): Expr =
         when (call) {
-            is JsonCall.Parse -> call.text.expr
-            is JsonCall.Value -> {
-                val text = fn("get_json_object", call.input.expr, str(sparkPath(call.path)))
-                when (call.returning.code()) {
-                    PType.STRING -> text
-                    // PartiQL's CAST to an integer rounds half to even, as bround does
-                    in INTEGER_TYPES ->
-                        tryCast(
-                            fn("bround", tryCast(text, DataType.DECIMAL(38, 9)), exprLit(Literal.intNum(0))),
-                            call.returningType,
-                        )
-                    PType.BOOL -> textToBoolean(text, "lower", DataType.DOUBLE_PRECISION())
-                    else -> tryCast(text, call.returningType)
+            is JsonCall.Parse -> {
+                listener.report(ScribeProblem.simpleInfo(ScribeProblem.TRANSLATION_INFO, LENIENT_PARSE_INFO))
+                bind(call.text.expr) { text ->
+                    exprCase(
+                        null,
+                        listOf(
+                            exprCaseBranch(exprOr(isNull(text), isJsonText(text)), text),
+                        ),
+                        fn("raise_error", str(INVALID_JSON_TEXT)),
+                    )
                 }
             }
+            is JsonCall.Value -> {
+                reportJsonInfo("JSON_VALUE", call.path, numbers = call.returning.code() != PType.BOOL)
+                bind(item(call.input.expr, sparkPath(call.path.steps))) { item -> jsonValue(item, call) }
+            }
             is JsonCall.Query -> {
-                val item = fn("get_json_object", call.input.expr, str(sparkPath(call.path)))
-                if (call.wrapper) caseWhen(isNull(item), nullLit(), concat(str("["), item, str("]"))) else item
+                reportJsonInfo("JSON_QUERY", call.path, numbers = true)
+                val query = jsonQuery(call.input.expr, call.path.steps)
+                if (call.wrapper) concat(str("["), query, str("]")) else query
             }
             is JsonCall.Exists -> {
-                val item = fn("get_json_object", call.input.expr, str(sparkPath(call.path)))
-                caseWhen(isNull(call.input.expr), nullLit(), isNotNull(item))
+                reportJsonInfo("JSON_EXISTS", call.path, numbers = false)
+                bind(call.input.expr) { input -> caseWhen(isNotNull(input), jsonExists(input, call.path.steps)) }
             }
         }
 
     /**
-     * The path in Spark's JSONPath syntax. A member name with a space or another character JSONPath doesn't need
-     * quoted is written after the dot (`$.a b`), as Spark reads it; a quoted name (`['a']`) would need a `'` in the
-     * string literal, which Spark's SQL reads differently from PartiQL.
+     * True when [text] is one JSON value: `'[' || text || ']'` is an array of one element and `'[' || text || ',0]'`
+     * one of two. Text that closes the array early, such as `1] x`, gives both arrays the same length.
      */
-    private fun sparkPath(path: JsonPath): String =
-        "$" +
-            path.steps.joinToString("") {
-                when (it) {
-                    is JsonStep.Member ->
-                        when {
-                            it.name.isNotEmpty() && it.name.none { c -> c in SPARK_PATH_SPECIAL } -> ".${it.name}"
-                            else ->
-                                listener.reportAndThrow(
-                                    ScribeProblem.simpleError(
-                                        ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                                        "A JSON path member name that is empty or has one of " +
-                                            "${SPARK_PATH_SPECIAL.joinToString(" ")} is not supported for Spark",
-                                    ),
-                                )
-                        }
-                    is JsonStep.Index -> "[${it.index}]"
+    private fun isJsonText(text: Expr): Expr =
+        exprAnd(
+            eq(fn("json_array_length", wrap(text)), exprLit(Literal.intNum(1))),
+            eq(fn("json_array_length", concat(str("["), text, str(",0]"))), exprLit(Literal.intNum(2))),
+        )
+
+    /**
+     * `JSON_VALUE` of [item], the item's JSON text. The text of a scalar is `get_json_object(item, '$')`: a string
+     * without its quotes and escapes, and a number or a boolean as it is. An object, an array and `null` give NULL.
+     */
+    private fun jsonValue(
+        item: Expr,
+        call: JsonCall.Value,
+    ): Expr {
+        val text = fn("get_json_object", item, str("$"))
+        // PartiQL's CAST of a boolean to a number gives 1 or 0. An object, an array or null doesn't cast to a number.
+        val number =
+            exprCase(
+                item,
+                listOf(exprCaseBranch(str("true"), str("1")), exprCaseBranch(str("false"), str("0"))),
+                text,
+            )
+        val type = call.returningType
+        return when (call.returning.code()) {
+            PType.STRING, PType.VARCHAR, PType.CHAR -> {
+                val first = fn("left", item, exprLit(Literal.intNum(1)))
+                val scalar = caseWhen(exprInCollection(first, exprRowValue(NOT_SCALAR_STARTS.map(::str)), not = true), text)
+                // PartiQL's CAST to VARCHAR(n) cuts the string to n characters and to CHAR(n) also pads it with spaces;
+                // Spark's CAST to either is a plain STRING.
+                val length = type.length
+                when {
+                    length == null -> scalar
+                    call.returning.code() == PType.CHAR -> fn("rpad", scalar, exprLit(Literal.intNum(length)), str(" "))
+                    else -> fn("left", scalar, exprLit(Literal.intNum(length)))
                 }
             }
+            // A string is true or false in any case and with spaces around it; a number is true unless it is 0. The
+            // ELSE branch casts the quoted item, so a string that reads as a number, such as "1", is NULL.
+            PType.BOOL ->
+                exprCase(
+                    fn("lower", fn("trim", text)),
+                    listOf(exprCaseBranch(str("true"), bool(true)), exprCaseBranch(str("false"), bool(false))),
+                    ne(tryCast(item, DataType.DOUBLE_PRECISION()), exprLit(Literal.intNum(0))),
+                )
+            // PartiQL's CAST to an integer rounds half to even, as bround does.
+            in INTEGER_TYPES ->
+                tryCast(
+                    fn(
+                        "bround",
+                        tryCast(number, DataType.DECIMAL(DECIMAL_MAX_PRECISION, INTEGER_ROUNDING_SCALE)),
+                        exprLit(Literal.intNum(0)),
+                    ),
+                    type,
+                )
+            else -> tryCast(number, type)
+        }
+    }
+
+    /**
+     * `JSON_QUERY` of [input] at [steps]: the item's JSON text. [SparkJson.item] gives NULL for a member that holds
+     * an SQL/JSON null, so a path that ends in a member step checks the parent's keys:
+     * `CASE WHEN array_contains(json_object_keys(parent), 'name') THEN coalesce(member, 'null') END`.
+     */
+    private fun jsonQuery(
+        input: Expr,
+        steps: List<JsonStep>,
+    ): Expr {
+        val last = steps.lastOrNull() as? JsonStep.Member ?: return item(input, sparkPath(steps))
+        return bind(item(input, sparkPath(steps.dropLast(1)))) { parent ->
+            caseWhen(
+                hasMember(parent, last.name),
+                exprCoalesce(listOf(item(parent, sparkPath(listOf(last))), str(JSON_NULL))),
+            )
+        }
+    }
+
+    /**
+     * `JSON_EXISTS` of [input], which isn't NULL, at [steps]. A path that ends in a member step checks the parent's
+     * keys, because [SparkJson.item] gives NULL for a member that holds an SQL/JSON null.
+     */
+    private fun jsonExists(
+        input: Expr,
+        steps: List<JsonStep>,
+    ): Expr {
+        val last = steps.lastOrNull() as? JsonStep.Member ?: return isNotNull(item(input, sparkPath(steps)))
+        return exprCoalesce(listOf(hasMember(item(input, sparkPath(steps.dropLast(1))), last.name), bool(false)))
+    }
+
+    /** `array_contains(json_object_keys(json), name)`: NULL when [json] isn't an object. */
+    private fun hasMember(
+        json: Expr,
+        name: String,
+    ): Expr = fn("array_contains", fn("json_object_keys", json), str(name))
+
+    /** Reports where [operator] can give a different result than PartiQL when the query runs. */
+    private fun reportJsonInfo(
+        operator: String,
+        path: JsonPath,
+        numbers: Boolean,
+    ) {
+        if (path.steps.isNotEmpty()) {
+            listener.report(
+                ScribeProblem.simpleInfo(
+                    ScribeProblem.TRANSLATION_INFO,
+                    "$operator path '${path.toSqlJson()}' was translated to Spark's get_json_object, which doesn't apply " +
+                        "lax mode: a member step on an array, or an index step on a value that isn't an array, finds no item",
+                ),
+            )
+        }
+        if (numbers) listener.report(ScribeProblem.simpleInfo(ScribeProblem.TRANSLATION_INFO, "$operator: $NUMBER_INFO"))
+    }
+
+    /**
+     * The path in Spark's JSONPath syntax, after the `$`. Spark reads `.name` up to the next `.` or `[`, and
+     * `['name']` up to the next `'`, with no escapes, and skips whitespace before a name. So a member name is written
+     * `.name` when it can be, `['name']` when it has a `.` or a `[` or starts with `*`, and is an error when it is
+     * empty, starts with whitespace, is `*`, or needs `['name']` but has a `'`.
+     */
+    private fun sparkPath(steps: List<JsonStep>): String =
+        steps.joinToString("") {
+            when (it) {
+                is JsonStep.Member -> {
+                    val name = it.name
+                    when {
+                        name.isEmpty() || name[0].isWhitespace() || name == "*" -> unsupportedMemberName()
+                        name.none { c -> c == '.' || c == '[' } && name[0] != '*' -> ".$name"
+                        '\'' !in name -> "['$name']"
+                        else -> unsupportedMemberName()
+                    }
+                }
+                is JsonStep.Index -> "[${it.index}]"
+            }
+        }
+
+    private fun unsupportedMemberName(): Nothing =
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                "A JSON path member name that is empty, starts with whitespace, is a star, or has a quote together " +
+                    "with a dot or a bracket is not supported for Spark",
+            ),
+        )
 }

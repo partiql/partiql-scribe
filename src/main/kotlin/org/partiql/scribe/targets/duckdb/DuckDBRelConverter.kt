@@ -1,6 +1,5 @@
 package org.partiql.scribe.targets.duckdb
 
-import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.from
 import org.partiql.ast.Ast.fromExpr
 import org.partiql.ast.FromType
@@ -8,13 +7,13 @@ import org.partiql.ast.Identifier
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelFilter
 import org.partiql.plan.rel.RelScan
-import org.partiql.scribe.MARKER_JSON_ARRAY
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.ExprQuerySetFactory
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.andPredicate
+import org.partiql.scribe.sql.utils.JsonSql.jsonArraySource
 import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.spi.types.PType
 
@@ -30,6 +29,13 @@ public open class DuckDBRelConverter(transform: DuckDBPlanToAst, context: Scribe
         val MARKER_LATERAL = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}LATERAL"
     }
 
+    /**
+     * A correlated join is `JOIN LATERAL` when its right side is a subquery, and `UNNEST` when it is a path. A path of
+     * type JSON is cast to `JSON[]`, so an SQL/JSON array gives one row per element, each of type JSON. For any other
+     * value of type JSON, DuckDB raises an error when the query runs (`Conversion Error: Expected ARRAY, but got
+     * OBJECT`, or the value's type). PartiQL gives one row with the value in permissive mode, and an error in strict
+     * mode.
+     */
     override fun visitCorrelate(
         rel: RelCorrelate,
         ctx: Unit,
@@ -143,12 +149,8 @@ public open class DuckDBRelConverter(transform: DuckDBPlanToAst, context: Scribe
         val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
         val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
         val rexConverter = transform.getRexConverter(rhsLocals)
-        // An SQL/JSON array gives one row per element, each of type JSON. A value of type JSON that isn't an array is an
-        // error here, where PartiQL gives one row in permissive mode.
-        val arrayExpr =
-            rexConverter.apply(rhsScan.rex).let {
-                if (rexType.code() == PType.JSON) exprCall(Identifier.regular(MARKER_JSON_ARRAY), listOf(it)) else it
-            }
+        // A value of type JSON is cast to `JSON[]`; see the KDoc.
+        val arrayExpr = jsonArraySource(rexConverter.apply(rhsScan.rex), rexType)
 
         // Create UNNEST(arrayExpr)
         val unnestCall =
