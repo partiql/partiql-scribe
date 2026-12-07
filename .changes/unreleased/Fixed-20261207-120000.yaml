@@ -1,5 +1,0 @@
-kind: Fixed
-body: "Trino, DuckDB and Spark targets: a FROM item after an unnested array, such as `FROM t AS o, o.arr AS a, t AS x`, is now an error instead of dropping the unnesting."
-time: 2026-12-07T12:00:00Z
-custom:
-  Author: XuechunHHH
