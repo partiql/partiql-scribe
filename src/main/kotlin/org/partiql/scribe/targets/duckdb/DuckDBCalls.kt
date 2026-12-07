@@ -1,5 +1,6 @@
 package org.partiql.scribe.targets.duckdb
 
+import org.partiql.ast.Ast.exprAnd
 import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprCase
 import org.partiql.ast.Ast.exprCaseBranch
@@ -20,6 +21,8 @@ import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprLit
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.JsonCall
+import org.partiql.scribe.sql.JsonPath
 import org.partiql.scribe.sql.SqlArg
 import org.partiql.scribe.sql.SqlArgs
 import org.partiql.scribe.sql.SqlCallFn
@@ -27,6 +30,13 @@ import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
 import org.partiql.scribe.sql.integerOperands
+import org.partiql.scribe.sql.utils.JsonSql.INTEGER_TYPES
+import org.partiql.scribe.sql.utils.JsonSql.bool
+import org.partiql.scribe.sql.utils.JsonSql.concat
+import org.partiql.scribe.sql.utils.JsonSql.fn
+import org.partiql.scribe.sql.utils.JsonSql.ne
+import org.partiql.scribe.sql.utils.JsonSql.str
+import org.partiql.scribe.sql.utils.JsonSql.tryCast
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.spi.types.PType
 import java.math.BigDecimal
@@ -404,5 +414,169 @@ public open class DuckDBCalls(context: ScribeContext) : SqlCalls(context) {
                 "DuckDB does not support OVERLAPS predicate",
             ),
         )
+    }
+
+    /**
+     * The SQL/JSON operators as DuckDB's JSON functions, with the path in JSONPath syntax (`$.a."b c"[0]`, no mode):
+     * - `JSON(text)` is `json(text)`, which rejects text that isn't JSON.
+     * - `JSON_VALUE` is `json_value`, which gives the scalar as JSON text and NULL for an SQL/JSON null, an object, an
+     *   array or no item. [value] converts it to the `RETURNING` type.
+     * - `JSON_QUERY` is `json_extract`, cast to `VARCHAR` for an input that is a string. `WITH ARRAY WRAPPER` puts the
+     *   item between `[` and `]`, which is NULL when the path finds no item.
+     * - `JSON_EXISTS` is `json_exists`.
+     *
+     * An input that is a string is read with `TRY_CAST(input AS JSON)`, so text that isn't JSON gives NULL, as in
+     * PartiQL. `JSON_EXISTS` is false for it, so it is `json_valid(input) AND json_exists(...)`.
+     *
+     * `JSON(...)`, `JSON_QUERY` and `JSON_VALUE` with a character string `RETURNING` type write their input once, so
+     * nesting them makes the SQL grow by a fixed amount per level. The others write it up to four times, but they
+     * return a number or a boolean, which isn't an input to another operator.
+     *
+     * DuckDB reads a JSON number with a fraction or an exponent as a `DOUBLE`, where PartiQL reads one without an
+     * exponent as an exact number. So such a number keeps at most 17 significant digits, `1.10` is written as `1.1`, and
+     * one with an exponent rounds half to even to an integer type, where PartiQL truncates it.
+     */
+    @Suppress("DEPRECATION")
+    internal override fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> fn("json", call.text.expr)
+            is JsonCall.Value -> {
+                reportLaxPath(call.path, "JSON_VALUE", "json_value")
+                value(call, fn("json_value", jsonInput(call.input), path(call.path)))
+            }
+            is JsonCall.Query -> {
+                reportLaxPath(call.path, "JSON_QUERY", "json_extract")
+                val item = fn("json_extract", jsonInput(call.input), path(call.path))
+                when {
+                    call.wrapper -> concat(str("["), item, str("]")).let { if (call.returnsJson) fn("json", it) else it }
+                    call.returnsJson -> item
+                    else -> exprCast(item, DataType.VARCHAR())
+                }
+            }
+            is JsonCall.Exists -> {
+                reportLaxPath(call.path, "JSON_EXISTS", "json_exists")
+                val exists = fn("json_exists", jsonInput(call.input), path(call.path))
+                if (call.input.type.code() == PType.JSON) exists else exprAnd(fn("json_valid", call.input.expr), exists)
+            }
+        }
+
+    /** The path in the JSONPath syntax DuckDB reads. */
+    private fun path(path: JsonPath): Expr = str(path.toJsonPathDoubleQuoted())
+
+    /** [input] as DuckDB's `JSON`: a value of type JSON as it is, and a string with `TRY_CAST`. */
+    @Suppress("DEPRECATION")
+    private fun jsonInput(input: SqlArg): Expr =
+        if (input.type.code() == PType.JSON) input.expr else tryCast(input.expr, DataType.USER_DEFINED(Identifier.regular(JSON_TYPE)))
+
+    /**
+     * DuckDB doesn't unwrap an array for a member step or wrap a value that isn't an array for an index step, which
+     * PartiQL's lax mode does, so a path with a step can find a different item.
+     */
+    private fun reportLaxPath(
+        path: JsonPath,
+        operator: String,
+        function: String,
+    ) {
+        if (path.steps.isEmpty()) return
+        listener.report(
+            ScribeProblem.simpleInfo(
+                ScribeProblem.TRANSLATION_INFO,
+                "PartiQL `$operator` was replaced by DuckDB `$function`, which doesn't unwrap an array for a " +
+                    "member step or wrap a value that isn't an array for an index step, as PartiQL's lax mode does, " +
+                    "so the result can differ on such data.",
+            ),
+        )
+    }
+
+    /**
+     * The [scalar] from `json_value` as `JSON_VALUE`'s `RETURNING` type, with the rules of PartiQL's `CAST` from the
+     * scalar's type (`json_type`). Anything that doesn't convert is NULL.
+     * - A character string type has the scalar's text (`json_extract_string`). `VARCHAR(n)` keeps the first `n`
+     *   characters (`left`), and `CHAR(n)` also pads with spaces (`rpad`), as DuckDB's `VARCHAR(n)` and `CHAR(n)` do
+     *   neither.
+     * - `BOOLEAN`: a JSON string is `true` or `false` in any case, with any whitespace around it ([BOOLEAN_STRING]),
+     *   and a number is true unless it is 0.
+     * - A numeric type: a boolean is 1 or 0. An integer type rounds a number half to even from `DECIMAL(38, 18)`
+     *   ([ROUNDING_SCALE]), and `REAL` reads it as a `DOUBLE` first, so a number out of its range is NULL instead of
+     *   infinity.
+     */
+    private fun value(
+        call: JsonCall.Value,
+        scalar: Expr,
+    ): Expr {
+        val returning = call.returning
+        val target = call.returningType
+        val type = fn("json_type", scalar)
+        val text = fn("json_extract_string", scalar, str(ROOT_PATH))
+        return when (returning.code()) {
+            PType.STRING -> text
+            PType.VARCHAR -> fn("left", text, int(returning.length))
+            PType.CHAR -> fn("rpad", text, int(returning.length), str(" "))
+            PType.BOOL -> {
+                val string =
+                    exprCase(
+                        fn("regexp_extract", fn("lower", text), str(BOOLEAN_STRING), int(1)),
+                        listOf(exprCaseBranch(str("true"), bool(true)), exprCaseBranch(str("false"), bool(false))),
+                        null,
+                    )
+                val number = ne(tryCast(scalar, DataType.DOUBLE_PRECISION()), int(0))
+                exprCase(
+                    type,
+                    listOf(
+                        exprCaseBranch(str(JSON_TYPE_BOOLEAN), exprCast(scalar, DataType.BOOL())),
+                        exprCaseBranch(str(JSON_TYPE_VARCHAR), string),
+                    ),
+                    number,
+                )
+            }
+            else -> {
+                val number =
+                    when (returning.code()) {
+                        in INTEGER_TYPES ->
+                            tryCast(fn("round_even", tryCast(text, DataType.DECIMAL(DECIMAL_PRECISION, ROUNDING_SCALE)), int(0)), target)
+                        PType.REAL -> tryCast(tryCast(text, DataType.DOUBLE_PRECISION()), target)
+                        else -> tryCast(text, target)
+                    }
+                exprCase(
+                    type,
+                    listOf(exprCaseBranch(str(JSON_TYPE_BOOLEAN), tryCast(exprCast(scalar, DataType.BOOL()), target))),
+                    number,
+                )
+            }
+        }
+    }
+
+    private fun int(n: Int): Expr = exprLit(Literal.intNum(n))
+
+    private companion object {
+        /** DuckDB's type for a JSON value, the target of `TRY_CAST` for an input that is a string. */
+        private const val JSON_TYPE = "JSON"
+
+        /** The path to the whole value, for `json_extract_string` on a scalar. */
+        private const val ROOT_PATH = "\$"
+
+        // The results of `json_type` this translation branches on. A number is `BIGINT`, `UBIGINT` or `DOUBLE`.
+        private const val JSON_TYPE_BOOLEAN = "BOOLEAN"
+        private const val JSON_TYPE_VARCHAR = "VARCHAR"
+
+        /** DuckDB's widest `DECIMAL`. */
+        private const val DECIMAL_PRECISION = 38
+
+        /**
+         * The scale of the `DECIMAL` a number is rounded from to an integer type. It leaves 20 integer digits, enough
+         * for every `BIGINT`, and it is more than the fractional digits of the text DuckDB writes for a `DOUBLE` that
+         * is near a half, so `2.5000000001` rounds to 3. A JSON string with more fractional digits is rounded to this
+         * scale first.
+         */
+        private const val ROUNDING_SCALE = 18
+
+        /**
+         * The whitespace PartiQL's `CAST` to `BOOLEAN` trims (Kotlin's `Char.isWhitespace`): `\t` to `\r`, `\x1C` to
+         * `\x1F`, and Unicode's separators.
+         */
+        private const val WHITESPACE = "[\\t-\\r\\x{1C}-\\x{1F}\\p{Z}]*"
+
+        /** A lowercase string PartiQL's `CAST` reads as a boolean, with `true` or `false` in group 1. */
+        private const val BOOLEAN_STRING = "^$WHITESPACE(true|false)$WHITESPACE\$"
     }
 }

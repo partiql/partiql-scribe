@@ -5,6 +5,10 @@ import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprExtract
 import org.partiql.ast.Ast.exprInCollection
 import org.partiql.ast.Ast.exprIsType
+import org.partiql.ast.Ast.exprJsonExists
+import org.partiql.ast.Ast.exprJsonParse
+import org.partiql.ast.Ast.exprJsonQuery
+import org.partiql.ast.Ast.exprJsonValue
 import org.partiql.ast.Ast.exprLike
 import org.partiql.ast.Ast.exprLit
 import org.partiql.ast.Ast.exprMissingPredicate
@@ -32,9 +36,11 @@ import org.partiql.ast.expr.ExprMissingPredicate
 import org.partiql.ast.expr.ExprNullPredicate
 import org.partiql.ast.expr.ExprOperator
 import org.partiql.ast.expr.ExprQuerySet
+import org.partiql.ast.expr.JsonWrapper
 import org.partiql.ast.expr.SessionAttribute
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.plan.RoutineRef
+import org.partiql.scribe.HIDDEN_FN_PREFIX
 import org.partiql.scribe.MARKER_EXISTS
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -198,7 +204,7 @@ public abstract class SqlCalls(context: ScribeContext) {
         )
 
     private fun removeSystemPrefix(name: String): String {
-        return name.removePrefix("\uFDEF")
+        return name.removePrefix(HIDDEN_FN_PREFIX)
     }
 
     public fun retarget(
@@ -215,6 +221,31 @@ public abstract class SqlCalls(context: ScribeContext) {
             rule(args)
         }
     }
+
+    /**
+     * Translates a SQL/JSON operator. By default it is written in SQL:2023's syntax, as PartiQL reads it; each engine
+     * target overrides this with its own functions. It is `internal` while the operators are experimental
+     * (https://github.com/partiql/partiql-scribe/issues/269).
+     */
+    @Suppress("DEPRECATION")
+    internal open fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> exprJsonParse(call.text.expr)
+            is JsonCall.Value ->
+                exprJsonValue(
+                    call.input.expr,
+                    call.path.toSqlJson(),
+                    // STRING is the default RETURNING type
+                    returning = call.returningType.takeIf { call.returning.code() != PType.STRING },
+                )
+            is JsonCall.Query ->
+                exprJsonQuery(
+                    call.input.expr,
+                    call.path.toSqlJson(),
+                    wrapper = if (call.wrapper) JsonWrapper.UNCONDITIONAL() else null,
+                )
+            is JsonCall.Exists -> exprJsonExists(call.input.expr, call.path.toSqlJson())
+        }
 
     public open fun default(
         name: String,

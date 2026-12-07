@@ -28,6 +28,7 @@ import org.partiql.ast.Exclude
 import org.partiql.ast.ExcludePath
 import org.partiql.ast.ExcludeStep
 import org.partiql.ast.From
+import org.partiql.ast.FromTableRef
 import org.partiql.ast.FromType
 import org.partiql.ast.GroupBy
 import org.partiql.ast.GroupByStrategy
@@ -89,6 +90,7 @@ import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.scribe.sql.utils.toIdentifier
 import org.partiql.scribe.sql.utils.unsupported
 import org.partiql.spi.function.Agg
+import org.partiql.spi.types.PType
 
 /**
  * Data class to hold the state to create an [ExprQuerySet].
@@ -182,6 +184,61 @@ public open class RelConverter(
 ) : OperatorVisitor<ExprQuerySetFactory, Unit> {
     internal val listener = context.getProblemListener()
 
+    /** True for JSON, and for a row, a struct, an array or a bag that holds a value of type JSON. */
+    private fun PType.containsJson(): Boolean =
+        when (code()) {
+            PType.JSON -> true
+            PType.ROW -> fields.any { it.type.containsJson() }
+            PType.ARRAY, PType.BAG -> typeParameter.containsJson()
+            else -> false
+        }
+
+    /**
+     * Grouping, ordering or deduplicating a value of type JSON compares it, which the JSON type RFC
+     * (partiql/partiql-lang#107) doesn't specify yet, and PLK raises FEATURE_NOT_SUPPORTED for it. So it is an error
+     * rather than each engine's own comparison.
+     */
+    private fun rejectJson(
+        types: List<PType>,
+        operation: String,
+    ) {
+        if (types.none { it.containsJson() }) return
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                message = "$operation a value of type JSON is not supported",
+            ),
+        )
+    }
+
+    /**
+     * `MIN` and `MAX` order their argument, and a `DISTINCT` aggregate deduplicates it, so either compares a value of
+     * type JSON, which PLK rejects (see [rejectJson]). Other aggregates, such as `COUNT(x)`, don't compare.
+     */
+    private fun rejectJsonAggregate(
+        name: String,
+        distinct: Boolean,
+        args: List<PType>,
+    ) {
+        if (distinct) rejectJson(args, "A DISTINCT aggregate over")
+        if (name.lowercase() in ORDERING_AGGREGATES) rejectJson(args, "${name.uppercase()} of")
+    }
+
+    /**
+     * Each side of a join or a correlated FROM item is one table reference when it is converted. A side with more,
+     * such as `FROM o, JSON(o.c) AS i, t AS x` whose right side holds the unnested `i` and `x`, would keep only the
+     * first, silently dropping the rest, so it is an error.
+     */
+    private fun singleTableRef(
+        from: From,
+        side: String,
+    ): FromTableRef {
+        if (from.tableRefs.size != 1) {
+            unsupported("A $side with more than one FROM item, such as a FROM item after an unnested collection, is not supported yet")
+        }
+        return from.tableRefs.first()
+    }
+
     /**
      * Whether the target can emit `SELECT VALUE`. Only PartiQL can; SQL targets reject a `SELECT VALUE` that can't be
      * rewritten to a SELECT list instead of emitting it (#203).
@@ -230,6 +287,7 @@ public open class RelConverter(
         rel: RelAggregate,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.groups.map { it.type.pType }, "Grouping by")
         val sfw = visitRelSFW(rel.input, ctx)
         val rexToSql = transform.getRexConverter(Locals(rel.input.type.fields.toList(), outer = outer))
         if (rel.groups.isNotEmpty()) {
@@ -247,6 +305,7 @@ public open class RelConverter(
         }
         val aggregations =
             rel.measures.map { agg ->
+                rejectJsonAggregate(agg.agg.signature.name, agg.isDistinct, agg.args.map { it.type.pType })
                 val args = agg.args.map { SqlArg(rexToSql.apply(it), it.type.pType) }
                 transform.getAggregate(
                     routineRef = agg.routineRef,
@@ -285,8 +344,7 @@ public open class RelConverter(
 
         val rightConverter = transform.getRelConverter(outer + listOf(Locals(rel.left.type.fields.toList(), outer = outer)))
         val rhs = rightConverter.visitRelSFW(rhsRel, ctx)
-        val rhsFrom = assertNotNull(rhs.from)
-        assert(rhsFrom.tableRefs.size == 1)
+        val rhsTableRef = singleTableRef(assertNotNull(rhs.from), "correlated FROM item")
 
         val joinType =
             when (rel.joinType.code()) {
@@ -319,7 +377,7 @@ public open class RelConverter(
                     listOf(
                         fromJoin(
                             lhs = lhsTableRef,
-                            rhs = rhsFrom.tableRefs.first(),
+                            rhs = rhsTableRef,
                             joinType = joinType,
                             condition = condition,
                         ),
@@ -332,6 +390,7 @@ public open class RelConverter(
         rel: RelDistinct,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.input.type.fields.map { it.type }, "DISTINCT over")
         val inputQuerySet = visit(rel.input, ctx)
         val sfw = inputQuerySet.queryBody as QueryBodySFWFactory
         sfw.select =
@@ -487,15 +546,13 @@ public open class RelConverter(
         ctx: Unit,
     ): ExprQuerySetFactory {
         val lhs = visitRelSFW(rel.left, ctx)
-        val lhsFrom = assertNotNull(lhs.from)
-        assert(lhsFrom.tableRefs.size == 1)
+        val lhsTableRef = singleTableRef(assertNotNull(lhs.from), "join side")
 
         // The right table has extra scope level
         val rightConverter = transform.getRelConverter(outer + listOf(Locals(rel.left.type.fields.toList(), outer = outer)))
         val rhs = rightConverter.visitRelSFW(rel.right, ctx)
 
-        val rhsFrom = assertNotNull(rhs.from)
-        assert(rhsFrom.tableRefs.size == 1)
+        val rhsTableRef = singleTableRef(assertNotNull(rhs.from), "join side")
         val locals = Locals(rel.left.type.fields.toList() + rel.right.type.fields.toList(), outer = outer)
         val condition = transform.getRexConverter(locals).apply(rel.condition)
         val joinType =
@@ -518,8 +575,8 @@ public open class RelConverter(
                 tableRefs =
                     listOf(
                         fromJoin(
-                            lhs = lhsFrom.tableRefs.first(),
-                            rhs = rhsFrom.tableRefs.first(),
+                            lhs = lhsTableRef,
+                            rhs = rhsTableRef,
                             joinType = joinType,
                             condition = condition,
                         ),
@@ -720,6 +777,7 @@ public open class RelConverter(
         rel: RelSort,
         ctx: Unit,
     ): ExprQuerySetFactory {
+        rejectJson(rel.collations.map { it.column.type.pType }, "Ordering by")
         val input = visit(rel.input, Unit)
 
         val locals =
@@ -769,6 +827,7 @@ public open class RelConverter(
         isAll: Boolean,
         setOpType: SetOpType,
     ): ExprQuerySetFactory {
+        if (!isAll) rejectJson(left.type.fields.map { it.type }, "UNION, INTERSECT or EXCEPT without ALL over")
         val lhs = visit(left, Unit) // ctx as second arg
         val rhs = visit(right, Unit) // ctx as second arg
         val setq =
@@ -999,6 +1058,7 @@ public open class RelConverter(
         if (name.uppercase() !in WINDOW_AGGREGATES) {
             unsupported("Unsupported aggregate window function ${name.uppercase()}")
         }
+        rejectJsonAggregate(name, windowFunction.isDistinct, windowFunction.arguments.map { it.type.pType })
         val args = windowFunction.arguments.map { SqlArg(rexConverter.apply(it), it.type.pType) }
         val call =
             transform.getAggregate(windowFunction.routineRef, name, args, windowFunction.isDistinct) as? ExprCall
@@ -1091,3 +1151,6 @@ internal fun andPredicate(
  * The aggregates that may be used as window functions.
  */
 private val WINDOW_AGGREGATES = listOf("COUNT", "SUM", "AVG", "MIN", "MAX")
+
+/** The aggregates that order their argument, by lowercase name. */
+private val ORDERING_AGGREGATES = setOf("min", "max")

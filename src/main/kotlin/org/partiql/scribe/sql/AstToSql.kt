@@ -6,13 +6,17 @@ import org.partiql.ast.Identifier
 import org.partiql.ast.Let
 import org.partiql.ast.SelectItem
 import org.partiql.ast.expr.ExprCall
+import org.partiql.ast.expr.ExprCast
 import org.partiql.ast.expr.ExprOperator
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
 import org.partiql.ast.sql.SqlDialect
 import org.partiql.scribe.MARKER_EXISTS
+import org.partiql.scribe.MARKER_JSON_ARRAY
+import org.partiql.scribe.MARKER_TRY_CAST
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
+import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.quoteIdentifier
 
@@ -85,6 +89,12 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
             current = part.next
         }
     }
+
+    private fun internalError(message: String): Nothing =
+        context.getProblemListener().reportAndThrow(ScribeProblem.simpleError(ScribeProblem.INTERNAL_ERROR, message))
+
+    /** The target's array of JSON type, which `FROM` over an SQL/JSON array casts to before `UNNEST`. */
+    internal open val jsonArrayType: String? = null
 
     /**
      * The character that wraps a delimited identifier in the target dialect.
@@ -188,6 +198,14 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         val fnName = node.function.identifier.getText()
         if (fnName == MARKER_EXISTS) {
             return visitExpr(node.args[0], tail concat "EXISTS (") concat ")"
+        }
+        if (fnName == MARKER_JSON_ARRAY) {
+            val type = jsonArrayType ?: internalError("$fnName has no array of JSON type for this target")
+            return visitExpr(node.args[0], tail concat "CAST(") concat " AS $type)"
+        }
+        if (fnName == MARKER_TRY_CAST) {
+            val cast = node.args.singleOrNull() as? ExprCast ?: internalError("$fnName takes one CAST")
+            return visitExprCast(cast, tail concat "TRY_")
         }
         if (fnName.startsWith(markerPrefix)) {
             val realName = fnName.removePrefix(markerPrefix)

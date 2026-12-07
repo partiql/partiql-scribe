@@ -13,6 +13,7 @@ import org.partiql.scribe.sql.ExprQuerySetFactory
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.andPredicate
+import org.partiql.scribe.sql.utils.JsonSql.jsonArraySource
 import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.spi.types.PType
 
@@ -124,7 +125,7 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
 
         // Path lateral: check type
         val rexType = rhsScan.rex.type.pType
-        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG) {
+        if (rexType.code() != PType.ARRAY && rexType.code() != PType.BAG && rexType.code() != PType.JSON) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
@@ -141,7 +142,8 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
         val lhsLocals = Locals(rel.left.type.fields.toList(), outer = outer)
         val rhsLocals = Locals(rel.right.type.fields.toList(), outer = outer + listOf(lhsLocals))
         val rexConverter = transform.getRexConverter(rhsLocals)
-        val arrayExpr = rexConverter.apply(rhsScan.rex)
+        // An SQL/JSON array gives one row per element, each of type JSON; see the KDoc for a value that isn't an array.
+        val arrayExpr = jsonArraySource(rexConverter.apply(rhsScan.rex), rexType)
 
         // Create UNNEST(arrayExpr)
         val unnestCall =

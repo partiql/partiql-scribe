@@ -34,15 +34,31 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.JsonCall
+import org.partiql.scribe.sql.JsonPath
+import org.partiql.scribe.sql.JsonStep
 import org.partiql.scribe.sql.SqlArg
 import org.partiql.scribe.sql.SqlArgs
 import org.partiql.scribe.sql.SqlCallFn
 import org.partiql.scribe.sql.SqlCalls
 import org.partiql.scribe.sql.existsSubquery
 import org.partiql.scribe.sql.inCollectionArrayOperands
+import org.partiql.scribe.sql.utils.JsonSql.INTEGER_TYPES
+import org.partiql.scribe.sql.utils.JsonSql.bool
+import org.partiql.scribe.sql.utils.JsonSql.caseWhen
+import org.partiql.scribe.sql.utils.JsonSql.concat
+import org.partiql.scribe.sql.utils.JsonSql.fn
+import org.partiql.scribe.sql.utils.JsonSql.isNotNull
+import org.partiql.scribe.sql.utils.JsonSql.isNull
+import org.partiql.scribe.sql.utils.JsonSql.nullLit
+import org.partiql.scribe.sql.utils.JsonSql.str
+import org.partiql.scribe.sql.utils.JsonSql.textToBoolean
+import org.partiql.scribe.sql.utils.JsonSql.tryCast
 import org.partiql.scribe.sql.utils.escapeLikePattern
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.spi.types.PType
+import java.math.BigDecimal
+import java.util.IdentityHashMap
 
 public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
     private val listener = context.getProblemListener()
@@ -472,4 +488,329 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
     private fun Expr.isNullLiteral(): Boolean =
         (this is ExprLit && lit.code() == Literal.NULL) ||
             (this is ExprCast && value.isNullLiteral())
+
+    /**
+     * The text each `JSON_QUERY` result was made from, by the expression written for that result. An operator whose
+     * input is such a result reads that text, not the result, so the input is written once and nested operators grow
+     * the SQL linearly. The result's `CASE` writes the text three times, so reading the result itself would triple the
+     * SQL at each level.
+     */
+    private val queryResults = IdentityHashMap<Expr, QueryResult>()
+
+    /**
+     * A `JSON_QUERY` result made from [text], the item's text as `JSON_EXTRACT_PATH_TEXT` gives it; [wrapped] is true
+     * for `WITH ARRAY WRAPPER`, whose result is the array `[item]`.
+     */
+    private class QueryResult(val text: Expr, val wrapped: Boolean)
+
+    /**
+     * Redshift: a value of type JSON is `SUPER`, and `JSON(text)` is `JSON_PARSE(text)`, which rejects text that isn't
+     * JSON. The operators read JSON text with `JSON_EXTRACT_PATH_TEXT(text, key, ..., true)` for each run of up to
+     * [MAX_PATH_KEYS] member steps and `JSON_EXTRACT_ARRAY_ELEMENT_TEXT(text, index, true)` for each index step, which
+     * give NULL for text that isn't JSON, as PartiQL does. A `SUPER` input is `JSON_SERIALIZE`d first, a string read from
+     * a `SUPER` value is cast to `VARCHAR`, and an input that is a `JSON_QUERY` result is read from its text
+     * ([queryResults]). These functions give a scalar's text without its type, a string's JSON text without the
+     * quotes and with its escapes, and a number's text as a `DOUBLE PRECISION`, so the results differ from PartiQL's
+     * here:
+     * - `JSON_VALUE` reads a string whose text is a JSON object or array as one (NULL), and a string that reads as a
+     *   number or a boolean, such as `"1"`, as one; a boolean to a number is NULL; a string keeps the `\u` escape of a
+     *   control character other than backspace, form feed, newline, carriage return and tab; a string such as `"NaN"`
+     *   or `"0x10"` reads as a number only on Redshift or only in PartiQL.
+     * - A JSON number keeps about 17 significant digits (a number in a JSON string keeps all of them), and a number
+     *   with an exponent that `JSON_EXTRACT_PATH_TEXT` writes without one, such as `2.7e0`, rounds half to even to an
+     *   integer type instead of truncating. `JSON_QUERY` writes a number as Redshift does, such as `200.0` for `2e2`.
+     * - `JSON_VALUE ... RETURNING DECIMAL(p, s)` is NULL for a number less than one `DOUBLE PRECISION` step below the
+     *   largest value that fits, and, for `DECIMAL(38, s)`, for a number with 38 - s integer digits.
+     * - `JSON_QUERY` can't tell a string from a number, a boolean, an object or an array with the same text (`"1"` and
+     *   `1`), and gives NULL for an SQL/JSON null.
+     * - `JSON_EXISTS` of a member that holds an SQL/JSON null is false.
+     * - `JSON(text)` fails on text with a duplicate key, as `JSON_PARSE` rejects it, where PartiQL keeps every member.
+     *   An operator over a string reads the first member with a repeated key, as PartiQL does.
+     * - A path doesn't unwrap an array for a member step or wrap a non-array for an index step, as lax mode does,
+     *   except that a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result reads the wrapped item.
+     *
+     * Each operator reports a TRANSLATION_INFO for these differences. Otherwise `JSON_VALUE` converts a number's text
+     * as PartiQL does: to an integer type it rounds a number without an exponent half to even, and truncates one with
+     * an exponent (a `DOUBLE PRECISION` in PartiQL) toward zero; to `DECIMAL(p, s)` it rounds half up; and a value out
+     * of range is NULL. `RETURNING TINYINT` is an error, as Redshift has no `TINYINT`.
+     */
+    internal override fun json(call: JsonCall): Expr =
+        when (call) {
+            is JsonCall.Parse -> fn(JSON_PARSE, castSuperString(call.text).expr)
+            is JsonCall.Value -> {
+                info(VALUE_INFO)
+                value(extract(call.input, call.path), call)
+            }
+            is JsonCall.Query -> {
+                info(QUERY_INFO)
+                val text = extract(call.input, call.path)
+                // JSON_EXTRACT_PATH_TEXT drops a string's quotes and keeps its escapes, so text that isn't JSON is a
+                // string to quote again. CAN_JSON_PARSE is false for an object with a duplicate key, which
+                // IS_VALID_JSON accepts, so objects and arrays are checked first.
+                val isJson = exprOr(exprOr(fn(IS_VALID_JSON, text), fn(IS_VALID_JSON_ARRAY, text)), fn(CAN_JSON_PARSE, text))
+                val item = caseWhen(isJson, text, concat(str(QUOTE), text, str(QUOTE)))
+                // A NULL item makes the concatenation NULL, so the wrapper needs no NULL check.
+                val result = if (call.wrapper) concat(str(ARRAY_START), item, str(ARRAY_END)) else item
+                val query = if (call.returnsJson) fn(JSON_PARSE, result) else result
+                queryResults[query] = QueryResult(text, call.wrapper)
+                query
+            }
+            is JsonCall.Exists -> {
+                info(EXISTS_INFO)
+                val input = queryResults[call.input.expr]?.text ?: text(call.input)
+                caseWhen(isNull(input), nullLit(), isNotNull(extract(call.input, call.path)))
+            }
+        }
+
+    private fun info(message: String) = listener.report(ScribeProblem.simpleInfo(ScribeProblem.TRANSLATION_INFO, message))
+
+    /** The JSON text of [input]: a `SUPER` value serialized, or a string, cast to `VARCHAR` if it is read from `SUPER`. */
+    private fun text(input: SqlArg): Expr =
+        if (input.type.code() == PType.JSON) fn(JSON_SERIALIZE, input.expr) else castSuperString(input).expr
+
+    /**
+     * The text of the item [path] selects in [input], or NULL. A `JSON_QUERY` result is read from its text: the whole
+     * path for an item without a wrapper, and after a wrapper, the path without a leading `[0]`, or the whole path when
+     * it starts with a member step, which unwraps the array in lax mode.
+     */
+    private fun extract(
+        input: SqlArg,
+        path: JsonPath,
+    ): Expr {
+        if (path.steps.isEmpty()) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    "A JSON path with no steps ('lax $') is not supported for Redshift",
+                ),
+            )
+        }
+        val result = queryResults[input.expr]
+        val first = path.steps.first()
+        return when {
+            result == null -> extract(text(input), path.steps)
+            !result.wrapped || first is JsonStep.Member -> extract(result.text, path.steps)
+            first == JsonStep.Index(0) -> extract(result.text, path.steps.drop(1))
+            else -> extract(text(input), path.steps)
+        }
+    }
+
+    /**
+     * The text of the item [steps] selects in the JSON [text]: `JSON_EXTRACT_PATH_TEXT` for each run of up to
+     * [MAX_PATH_KEYS] member steps, and `JSON_EXTRACT_ARRAY_ELEMENT_TEXT` for each index step, so the index `[0]` and
+     * the member `."0"` stay apart. A member whose name [INDEX_LIKE_NAME] matches is the first key of its call, the
+     * only key `JSON_EXTRACT_PATH_TEXT` doesn't read as an index on an array.
+     */
+    private fun extract(
+        text: Expr,
+        steps: List<JsonStep>,
+    ): Expr {
+        var item = text
+        val keys = mutableListOf<Expr>()
+
+        fun extractKeys() {
+            if (keys.isEmpty()) return
+            item = fn(JSON_EXTRACT_PATH_TEXT, item, *keys.toTypedArray(), bool(true))
+            keys.clear()
+        }
+        for (step in steps) {
+            when (step) {
+                is JsonStep.Member -> {
+                    // Past the first key, JSON_EXTRACT_PATH_TEXT reads a key such as '1' or ' +01' on an array as an
+                    // index, so a member step with such a name starts a new call.
+                    if (INDEX_LIKE_NAME.matches(step.name)) extractKeys()
+                    keys += str(step.name)
+                    if (keys.size == MAX_PATH_KEYS) extractKeys()
+                }
+                is JsonStep.Index -> {
+                    extractKeys()
+                    item = fn(JSON_EXTRACT_ARRAY_ELEMENT_TEXT, item, exprLit(Literal.intNum(step.index)), bool(true))
+                }
+            }
+        }
+        extractKeys()
+        return item
+    }
+
+    /** `JSON_VALUE`'s result from [text], the item's text; an object or an array is NULL. */
+    private fun value(
+        text: Expr,
+        call: JsonCall.Value,
+    ): Expr =
+        when (val code = call.returning.code()) {
+            PType.STRING, PType.VARCHAR, PType.CHAR -> {
+                val string = if (code == PType.STRING) unescape(text) else tryCast(unescape(text), call.returningType)
+                caseWhen(exprOr(fn(IS_VALID_JSON, text), fn(IS_VALID_JSON_ARRAY, text)), nullLit(), string)
+            }
+            PType.TINYINT ->
+                listener.reportAndThrow(
+                    ScribeProblem.simpleError(
+                        ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                        "JSON_VALUE RETURNING TINYINT is not supported for Redshift, which has no TINYINT type",
+                    ),
+                )
+            // The text of an object or an array isn't a number or a boolean, so these need no check for one.
+            in INTEGER_TYPES -> integer(text, call.returningType)
+            PType.DECIMAL -> decimal(text, call.returning, call.returningType)
+            // Redshift has no cast from text to BOOLEAN
+            PType.BOOL -> textToBoolean(text, LOWER, DataType.DOUBLE_PRECISION())
+            else -> tryCast(text, call.returningType)
+        }
+
+    /**
+     * A string from its JSON text with the escapes `JSON_EXTRACT_PATH_TEXT` keeps: `\\` first becomes
+     * [BACKSLASH_PLACEHOLDER], which the text can't hold (a control character is always escaped), so that the `\n` in
+     * `\\n` stays.
+     */
+    private fun unescape(text: Expr): Expr {
+        val placeheld = fn(REPLACE, text, str(ESCAPED_BACKSLASH), chr(BACKSLASH_PLACEHOLDER))
+        val escapes = UNESCAPES.fold(placeheld) { e, (escape, c) -> fn(REPLACE, e, str(escape), chr(c.code)) }
+        return fn(REPLACE, escapes, chr(BACKSLASH_PLACEHOLDER), str(BACKSLASH))
+    }
+
+    /**
+     * An integer of [type] from number text, as PartiQL's `CAST` gives it. A number without an exponent is exact, and
+     * rounds half to even: a tie with an even integer part drops its fraction, any other number keeps one fraction
+     * digit (enough to round it, and few enough for `DECIMAL(38, 1)`), and `ROUND`, which rounds half away from zero,
+     * rounds the rest. A number with an exponent is a `DOUBLE PRECISION`, truncated toward zero. Out of range is NULL.
+     */
+    private fun integer(
+        text: Expr,
+        type: DataType,
+    ): Expr {
+        val evenTieDropped = fn(REGEXP_REPLACE, text, str(EVEN_TIE), str(FIRST_GROUP))
+        val oneFractionDigit = fn(REGEXP_REPLACE, evenTieDropped, str(fractionDigits(ROUNDING_DIGITS)), str(FIRST_GROUP))
+        val exact = fn(ROUND, exprCast(oneFractionDigit, DataType.DECIMAL(MAX_PRECISION, ROUNDING_DIGITS)))
+        val approximate = fn(TRUNC, tryCast(text, DataType.DOUBLE_PRECISION()))
+        return exprCase(
+            null,
+            listOf(
+                exprCaseBranch(matches(text, EXACT_INTEGER_NUMBER), tryCast(exact, type)),
+                exprCaseBranch(matches(text, APPROXIMATE_NUMBER), tryCast(approximate, type)),
+            ),
+            null,
+        )
+    }
+
+    /**
+     * `DECIMAL(p, s)` from number text, rounded half up as PartiQL's `CAST` does. Redshift's `TRY_CAST` of text to
+     * `DECIMAL` fails the query on text that isn't a number, and `CAST` fails on a number out of range or with more
+     * than 38 digits, so:
+     * - the number, as a `DOUBLE PRECISION`, must be less than the limit that rounds into range;
+     * - a number that rounds to zero is zero, as `CAST` writes a tiny `DOUBLE PRECISION` with an exponent;
+     * - a number without an exponent is cast from its text, cut to `s + 1` fraction digits, which round the same;
+     * - a number with an exponent is a `DOUBLE PRECISION` in PartiQL too, and is cast from that.
+     *
+     * The casts of a number are `TRY_CAST`s even under the range check: a query Redshift runs on the leader node alone,
+     * such as one over literals, folds them before the check, and `TRY_CAST` of number text gives NULL on overflow.
+     */
+    private fun decimal(
+        text: Expr,
+        returning: PType,
+        type: DataType,
+    ): Expr {
+        val scale = returning.scale
+        // DECIMAL(38, s) keeps one integer digit less, so the text cut to s + 1 fraction digits has at most 38 digits.
+        val integerDigits = minOf(returning.precision, MAX_PRECISION - ROUNDING_DIGITS) - scale
+        val halfUnit = BigDecimal.ONE.scaleByPowerOfTen(-scale).divide(TWO)
+        val limit = BigDecimal.TEN.pow(integerDigits).subtract(halfUnit)
+        val double = tryCast(text, DataType.DOUBLE_PRECISION())
+        val magnitude = fn(ABS, double)
+
+        fun lessThan(bound: BigDecimal) =
+            exprOperator(LESS_THAN, magnitude, exprCast(exprLit(Literal.exactNum(bound)), DataType.DOUBLE_PRECISION()))
+        val exact = tryCast(fn(REGEXP_REPLACE, text, str(fractionDigits(scale + ROUNDING_DIGITS)), str(FIRST_GROUP)), type)
+        val inRange =
+            exprCase(
+                null,
+                listOf(
+                    exprCaseBranch(lessThan(halfUnit), exprCast(exprLit(Literal.intNum(0)), type)),
+                    exprCaseBranch(matches(text, EXACT_NUMBER), exact),
+                ),
+                tryCast(double, type),
+            )
+        return caseWhen(lessThan(limit), inRange)
+    }
+
+    private fun matches(
+        text: Expr,
+        pattern: String,
+    ): Expr = exprOperator(REGEX_MATCH, text, str(pattern))
+
+    private fun chr(code: Int): Expr = fn(CHR, exprLit(Literal.intNum(code)))
+
+    private companion object {
+        /** The most keys `JSON_EXTRACT_PATH_TEXT` takes. */
+        private const val MAX_PATH_KEYS = 5
+
+        /** A member name `JSON_EXTRACT_PATH_TEXT` may read as an array index, such as `0`, `01`, ` 1` or `+1`. */
+        private val INDEX_LIKE_NAME = Regex("[\\s+\\-0-9]*[0-9][\\s+\\-0-9]*")
+
+        /** The fraction digits past the last one kept that rounding reads: one is enough to round half up. */
+        private const val ROUNDING_DIGITS = 1
+
+        /** Redshift's largest `DECIMAL` precision. */
+        private const val MAX_PRECISION = 38
+
+        private val TWO: BigDecimal = BigDecimal.valueOf(2)
+
+        private const val JSON_PARSE = "JSON_PARSE"
+        private const val JSON_SERIALIZE = "JSON_SERIALIZE"
+        private const val JSON_EXTRACT_PATH_TEXT = "JSON_EXTRACT_PATH_TEXT"
+        private const val JSON_EXTRACT_ARRAY_ELEMENT_TEXT = "JSON_EXTRACT_ARRAY_ELEMENT_TEXT"
+        private const val CAN_JSON_PARSE = "CAN_JSON_PARSE"
+        private const val IS_VALID_JSON = "IS_VALID_JSON"
+        private const val IS_VALID_JSON_ARRAY = "IS_VALID_JSON_ARRAY"
+        private const val REGEXP_REPLACE = "REGEXP_REPLACE"
+        private const val REPLACE = "REPLACE"
+        private const val ROUND = "ROUND"
+        private const val TRUNC = "TRUNC"
+        private const val ABS = "ABS"
+        private const val CHR = "CHR"
+        private const val LOWER = "LOWER"
+        private const val REGEX_MATCH = "~"
+        private const val LESS_THAN = "<"
+
+        private const val QUOTE = "\""
+        private const val BACKSLASH = "\\"
+        private const val ESCAPED_BACKSLASH = "\\\\"
+        private const val ARRAY_START = "["
+        private const val ARRAY_END = "]"
+
+        /** Stands for `\\` while [unescape] replaces the other escapes; JSON text has no raw control character. */
+        private const val BACKSLASH_PLACEHOLDER = '\u0001'.code
+
+        /** The escapes [unescape] replaces after `\\`, each with its character. */
+        private val UNESCAPES =
+            listOf("\\\"" to '"', "\\b" to '\b', "\\f" to '\u000C', "\\n" to '\n', "\\r" to '\r', "\\t" to '\t')
+
+        /** A number without an exponent. */
+        private const val EXACT_NUMBER = "^-?[0-9]+(\\.[0-9]+)?$"
+
+        /** A number without an exponent and with at most 37 significant integer digits, which fits `DECIMAL(38, 1)`. */
+        private const val EXACT_INTEGER_NUMBER = "^-?0*[0-9]{1,${MAX_PRECISION - ROUNDING_DIGITS}}(\\.[0-9]+)?$"
+
+        /** A number with an exponent. */
+        private const val APPROXIMATE_NUMBER = "^-?[0-9]+(\\.[0-9]+)?[eE][-+]?[0-9]+$"
+
+        /** A number halfway between two integers, the lower of which (toward zero) is even; group 1 is that integer. */
+        private const val EVEN_TIE = "^(-?[0-9]*[02468])\\.50*$"
+
+        private const val FIRST_GROUP = "\\1"
+
+        /** A number with more than [digits] fraction digits; group 1 is the number cut to [digits]. */
+        private fun fractionDigits(digits: Int): String = "^(-?[0-9]+\\.[0-9]{$digits})[0-9]+$"
+
+        private const val VALUE_INFO =
+            "PartiQL `JSON_VALUE` was replaced by Redshift `JSON_EXTRACT_PATH_TEXT`, which reads the item as text: a " +
+                "string that reads as a number, a boolean, an object or an array is read as one, a JSON number keeps " +
+                "about 17 significant digits, and a path doesn't unwrap or wrap arrays as lax mode does"
+        private const val QUERY_INFO =
+            "PartiQL `JSON_QUERY` was replaced by Redshift `JSON_EXTRACT_PATH_TEXT`, which reads the item as text: a " +
+                "string that reads as JSON is returned as that JSON, an SQL/JSON null is NULL, and a path doesn't " +
+                "unwrap or wrap arrays as lax mode does"
+        private const val EXISTS_INFO =
+            "PartiQL `JSON_EXISTS` was replaced by Redshift `JSON_EXTRACT_PATH_TEXT(...) IS NOT NULL`: a member that " +
+                "holds an SQL/JSON null doesn't exist, and a path doesn't unwrap or wrap arrays as lax mode does"
+    }
 }

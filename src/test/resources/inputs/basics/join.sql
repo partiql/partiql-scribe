@@ -201,3 +201,7 @@ SELECT p FROM T AS E INNER JOIN E."array" AS p ON p > 1 WHERE E.b > 0;
 --#[join-50]
 -- An OR in the join predicate keeps its grouping when combined with WHERE (#193)
 SELECT p FROM T AS E INNER JOIN E."array" AS p ON p > 1 OR p < 0 WHERE E.b > 0;
+
+--#[join-51]
+-- A FROM item after an unnested array: the unnesting must not be dropped
+SELECT E.a, item, T2.c FROM T AS E, E."array" AS item, T AS T2;

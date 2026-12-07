@@ -5,7 +5,7 @@ SELECT 'C:\\temp\\n' AS `v` FROM `default`.`T` AS `T`;
 SELECT '\\' AS `v` FROM `default`.`T` AS `T`;
 
 --#[backslash-02]
-SELECT 'it''s \\' AS `v` FROM `default`.`T` AS `T`;
+SELECT 'it\u0027s \\' AS `v` FROM `default`.`T` AS `T`;
 
 --#[backslash-03]
 SELECT `t`.`c` AS `c` FROM `default`.`T` AS `t` WHERE `t`.`c` LIKE 'a\\\\_%';
@@ -38,10 +38,10 @@ SELECT POSITION('\\' IN `t`.`c`) AS `v` FROM `default`.`T` AS `t`;
 SELECT NAMED_STRUCT('k\\', `t`.`c`) AS `v` FROM `default`.`T` AS `t`;
 
 --#[backslash-13]
-SELECT 'a\\''' || `t`.`c` AS `v` FROM `default`.`T` AS `t`;
+SELECT 'a\\\u0027' || `t`.`c` AS `v` FROM `default`.`T` AS `t`;
 
 --#[backslash-14]
-SELECT `t`.`c` AS `c` FROM `default`.`T` AS `t` WHERE `t`.`c` LIKE 'a\\\\''%';
+SELECT `t`.`c` AS `c` FROM `default`.`T` AS `t` WHERE `t`.`c` LIKE 'a\\\\\u0027%';
 
 --#[backslash-15]
 SELECT `t`.`c` AS `c` FROM `default`.`T` AS `t` WHERE `t`.`c` NOT LIKE `REPLACE`(`t`.`z`, '\\', '\\\\');

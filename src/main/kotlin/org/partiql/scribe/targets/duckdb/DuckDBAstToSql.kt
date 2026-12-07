@@ -38,6 +38,8 @@ import java.math.BigDecimal
  * AST -> SQL text rendering for the DuckDB dialect.
  */
 public open class DuckDBAstToSql(context: ScribeContext) : AstToSql(context) {
+    override val jsonArrayType: String = "JSON[]"
+
     private val listener = context.getProblemListener()
 
     override fun visitFrom(

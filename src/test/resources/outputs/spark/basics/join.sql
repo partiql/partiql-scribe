@@ -195,3 +195,6 @@ SELECT `p` AS `p` FROM `default`.`T` AS `E` LATERAL VIEW `EXPLODE`(`E`.`array`) 
 
 --#[join-50]
 SELECT `p` AS `p` FROM `default`.`T` AS `E` LATERAL VIEW `EXPLODE`(`E`.`array`) `_p` AS `p` WHERE ((`p` > 1) OR (`p` < 0)) AND (`E`.`b` > 0);
+
+--#[join-51]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A join side with more than one FROM item, such as a FROM item after an unnested collection, is not supported yet"}];

@@ -213,3 +213,77 @@ IMPORTANT: This section assumes UTF-8 encoding.
 | MISSING
 
 |===
+
+[#sql-json-operators]
+== SQL/JSON operators
+
+Scribe translates the SQL/JSON operators for a lax path of `.member`, `."member"` and `[n]` steps.
+A value of type JSON is `SUPER`.
+The operators read JSON text with `JSON_EXTRACT_PATH_TEXT(text, key, ..., true)` for each run of up to five member steps, and `JSON_EXTRACT_ARRAY_ELEMENT_TEXT(text, n, true)` for each index step.
+Both give NULL for text that isn't JSON.
+A `SUPER` input is passed through `JSON_SERIALIZE` first, and a string read from a `SUPER` value is cast to `VARCHAR`.
+An operator whose input is a `JSON_QUERY` result reads the text that result was made from, so the SQL grows linearly with the nesting.
+
+.SQL/JSON Operators
+[cols="2m,2m,3",grid=rows,frame=all]
+|===
+| PartiQL | Redshift | Description
+
+| JSON(text)
+| JSON_PARSE(text)
+| Fails the query on text that isn't JSON, as PartiQL does.
+
+| JSON_VALUE(input, path RETURNING type)
+| CASE ... JSON_EXTRACT_PATH_TEXT(...) ... END
+| NULL for an object or an array.
+A string has its `\"`, `\\`, `\b`, `\f`, `\n`, `\r` and `\t` escapes replaced.
+An integer type rounds a number half to even, or truncates one with an exponent; `DECIMAL(p, s)` rounds half up; a value out of range is NULL.
+A boolean is `true`, `false`, or a number other than 0.
+
+| JSON_QUERY(input, path [WITH ARRAY WRAPPER])
+| CASE WHEN IS_VALID_JSON(item) OR IS_VALID_JSON_ARRAY(item) OR CAN_JSON_PARSE(item) THEN item ELSE '"' \|\| item \|\| '"' END
+| The item's text, quoted again when it isn't JSON, since `JSON_EXTRACT_PATH_TEXT` drops a string's quotes.
+`IS_VALID_JSON` comes first because `CAN_JSON_PARSE` is false for an object with a duplicate key.
+`WITH ARRAY WRAPPER` adds `[` and `]`.
+The result is passed through `JSON_PARSE` when the input has type JSON.
+
+| JSON_EXISTS(input, path)
+| JSON_EXTRACT_PATH_TEXT(...) IS NOT NULL
+| NULL when the input is NULL.
+
+|===
+
+Redshift unnests a `SUPER` only from a path on a `FROM` variable, so `FROM t AS o, JSON(o.c) AS i` adds the value as a column of a subquery and unnests that column:
+
+[source,sql]
+----
+FROM (SELECT "o".*, JSON_PARSE("o"."c") AS "__scribe_json_i" FROM "t" AS "o") AS "o"
+    INNER JOIN "o"."__scribe_json_i" AS "i" ON true
+----
+
+These are UNSUPPORTED_PLAN_TO_AST_CONVERSION errors on Redshift:
+
+* the path `lax $`, which has no steps;
+* `JSON_VALUE ... RETURNING TINYINT`, since Redshift has no `TINYINT`;
+* `FROM` over a value of type JSON after anything but one `FROM` item with an alias, such as a join.
+
+The parts of the operators that no target translates are errors too: strict mode, wildcards, filters, item methods, `PASSING`, an `ON EMPTY` or `ON ERROR` other than `NULL` (`FALSE` for `JSON_EXISTS`), `WITH CONDITIONAL ARRAY WRAPPER`, `OMIT QUOTES`, `JSON_QUERY ... RETURNING`, `JSON(... WITH UNIQUE KEYS)`, and comparing, grouping, ordering or deduplicating a value of type JSON.
+
+Redshift's JSON functions give a scalar's text without its type, a string's JSON text without its quotes, and a number's text as a `DOUBLE PRECISION`.
+Scribe reports a TRANSLATION_INFO for each operator, and the results differ from PartiQL's here:
+
+* `JSON_VALUE` reads a string whose text is a JSON object or array as one (NULL), and a string that reads as a number or a boolean, such as `"1"`, as one.
+A boolean to a number is NULL.
+A string keeps the `\u` escape of a control character other than backspace, form feed, newline, carriage return and tab.
+A string such as `"NaN"` or `"0x10"` reads as a number only on Redshift or only in PartiQL.
+* A JSON number keeps about 17 significant digits; a number in a JSON string keeps all of them.
+A number with an exponent that `JSON_EXTRACT_PATH_TEXT` writes without one, such as `2.7e0`, rounds half to even to an integer type instead of truncating.
+`JSON_QUERY` writes a number as Redshift does, such as `200.0` for `2e2`.
+* `JSON_VALUE ... RETURNING DECIMAL(p, s)` is NULL for a number less than one `DOUBLE PRECISION` step below the largest value that fits, and, for `DECIMAL(38, s)`, for a number with 38 - s integer digits.
+* `JSON_QUERY` can't tell a string from a number, a boolean, an object or an array with the same text, such as `"1"` and `1`, and gives NULL for an SQL/JSON null.
+* `JSON_EXISTS` of a member that holds an SQL/JSON null is false.
+* `JSON(text)` fails on text with a duplicate key, as `JSON_PARSE` rejects it, where PartiQL keeps every member.
+An operator over a string reads the first member with a repeated key, as PartiQL does.
+* `FROM` over a value of type JSON that isn't an array gives no rows; PartiQL gives one row in permissive mode.
+* A path doesn't unwrap an array for a member step or wrap a non-array for an index step, as lax mode does.
+The exception is a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result, which reads the wrapped item.

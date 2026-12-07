@@ -196,3 +196,6 @@ SELECT "O"."b" FROM "default"."T" AS "O" WHERE "O"."b" IN (SELECT "sub"."b" FROM
 
 --#[join-50]
 [ScribeException{code=UNSUPPORTED_OPERATION}];
+
+--#[join-51]
+SELECT "E"."a", "item", "T2"."c" FROM "default"."T" AS "E" INNER JOIN "E"."array" AS "item" ON true INNER JOIN "default"."T" AS "T2" ON true;
