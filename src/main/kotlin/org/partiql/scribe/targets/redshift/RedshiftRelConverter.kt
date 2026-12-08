@@ -58,31 +58,34 @@ public open class RedshiftRelConverter(
 
     /**
      * Redshift does not support a recursive common table expression within a subquery ("Recursive CTE in subquery are
-     * not supported").
+     * not supported"), e.g. a derived table, or the query of another WITH list element.
      */
     override fun visitWith(
         rel: RelWith,
         ctx: Unit,
     ): ExprQuerySetFactory {
         val recursive = rel.elements.any { (it.representation as? RexSelect)?.input is RelRecursiveUnion }
-        // The root query has a single (empty) enclosing scope; a subquery has more (see RexConverter.visitSelect).
-        if (recursive && outer.size > 1) {
+        if (recursive && !isRoot) {
             unsupportedRecursion("a recursive common table expression within a subquery")
         }
         return super.visitWith(rel, ctx)
     }
 
     /**
-     * Redshift only supports UNION ALL within a recursive common table expression ("UNION is not supported in Recursive
-     * CTE"). UNION is not rewritten to UNION ALL, as that changes the result if the recursion produces duplicate rows
-     * (and need not terminate).
+     * Reports the forms of a recursive common table expression that Redshift does not support:
+     * - a non-recursive operand that is a set operation ("Recursive CTE must be a union all of two subqueries");
+     * - DISTINCT in the recursive operand ("The recursive subquery of CTE ... can not have distinct clause");
+     * - a lateral join in the recursive operand ("Unnesting in recursive CTEs is not supported yet");
+     * - UNION (DISTINCT) ("UNION is not supported in Recursive CTE"). UNION is not rewritten to UNION ALL, as that
+     *   changes the result if the recursion produces duplicate rows (and need not terminate).
      */
     override fun visitRecursiveUnion(
         rel: RelRecursiveUnion,
         ctx: Unit,
     ): ExprQuerySetFactory {
-        // "The recursive subquery of CTE ... can not have distinct clause", and "Unnesting in recursive CTEs is not
-        // supported yet".
+        if (recursiveOperands(rel).first.input.isSetOperation()) {
+            unsupportedRecursion("a non-recursive operand that is a set operation in a recursive common table expression")
+        }
         if (rel.recursive.contains { it is RelDistinct }) {
             unsupportedRecursion("DISTINCT in the recursive operand of a recursive common table expression")
         }

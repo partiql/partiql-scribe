@@ -42,3 +42,31 @@ WITH RECURSIVE `Cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t
 --#[with-recursive-10]
 -- A lateral path over the recursive reference
 WITH RECURSIVE `expand` (`arr`, `x`, `d`) AS ((SELECT `t`.`array` AS `array`, 0 AS `_1`, 0 AS `_2` FROM `default`.`T` AS `t`) UNION ALL (SELECT `e`.`arr` AS `arr`, `v` AS `v`, `e`.`d` + 1 AS `_1` FROM `expand` AS `e` LATERAL VIEW `EXPLODE`(`e`.`arr`) `_v` AS `v` WHERE `e`.`d` < 1)) SELECT `ex`.`x` AS `x` FROM `expand` AS `ex`;
+
+--#[with-recursive-11]
+-- A recursive operand selecting all the columns of a table (`e.*`), cast to the (wider) column types of the non-recursive operand
+WITH RECURSIVE `r` (`id`, `name`, `manager_id`) AS ((SELECT CAST(`e`.`id` AS BIGINT) AS `id`, `e`.`name` AS `name`, `e`.`manager_id` AS `manager_id` FROM `default`.`EMPLOYEE_T` AS `e` WHERE `e`.`manager_id` IS NULL) UNION ALL (SELECT CAST(`e`.`id` AS BIGINT) AS `id`, `e`.`name` AS `name`, `e`.`manager_id` AS `manager_id` FROM `default`.`EMPLOYEE_T` AS `e` INNER JOIN `r` AS `r` ON `e`.`manager_id` = `r`.`id`)) SELECT `r`.`id` AS `id` FROM `r` AS `r`;
+
+--#[with-recursive-12]
+-- A non-recursive operand that is a UNION (DISTINCT)
+WITH RECURSIVE `cnt` (`n`) AS (((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION DISTINCT (SELECT 10 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0)) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`;
+
+--#[with-recursive-13]
+-- A non-recursive operand that is an INTERSECT
+WITH RECURSIVE `cnt` (`n`) AS (((SELECT `t`.`b` AS `_` FROM `default`.`SIMPLE_T` AS `t`) INTERSECT DISTINCT (SELECT 0 AS `_` FROM `default`.`SIMPLE_T` AS `t`)) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`;
+
+--#[with-recursive-14]
+-- A recursive element within a derived table
+SELECT `d`.`n` AS `n` FROM (WITH RECURSIVE `cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`) AS `d`;
+
+--#[with-recursive-15]
+-- A recursive element within the query of a non-recursive element
+WITH `a` AS (WITH RECURSIVE `cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 3)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt`) SELECT `a`.`n` AS `n` FROM `a` AS `a`;
+
+--#[with-recursive-16]
+-- A root WITH RECURSIVE query with ORDER BY and LIMIT
+WITH RECURSIVE `cnt` (`n`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL (SELECT `cnt`.`n` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`n` < 5)) SELECT `cnt`.`n` AS `n` FROM `cnt` AS `cnt` ORDER BY `cnt`.`n` ASC NULLS LAST LIMIT 2;
+
+--#[with-recursive-17]
+-- A column list name whose case differs from the references
+WITH RECURSIVE `cnt` (`N`) AS ((SELECT 1 AS `_1` FROM `default`.`SIMPLE_T` AS `t` WHERE `t`.`b` = 0) UNION ALL (SELECT `cnt`.`N` + 1 AS `_1` FROM `cnt` AS `cnt` WHERE `cnt`.`N` < 3)) SELECT `cnt`.`N` AS `n` FROM `cnt` AS `cnt`;

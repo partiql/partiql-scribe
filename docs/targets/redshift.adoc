@@ -287,3 +287,19 @@ An operator over a string reads the first member with a repeated key, as PartiQL
 * `FROM` over a value of type JSON that isn't an array gives no rows; PartiQL gives one row in permissive mode.
 * A path doesn't unwrap an array for a member step or wrap a non-array for an index step, as lax mode does.
 The exception is a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result, which reads the wrapped item.
+
+[#recursive-ctes]
+== Recursive common table expressions
+
+Scribe translates the recursive common table expressions that PartiQL supports: a `WITH RECURSIVE` element of the form `<non-recursive query> UNION [ALL] <recursive query>`, with one non-recursive and one recursive operand, the non-recursive one first, and a column list.
+Scribe emits the column list, and casts the columns of the recursive operand to the column types (those of the non-recursive operand).
+
+These are UNSUPPORTED_PLAN_TO_AST_CONVERSION errors on Redshift, as Redshift rejects them:
+
+* `UNION` (DISTINCT): "UNION is not supported in Recursive CTE". It isn't rewritten to `UNION ALL`, which keeps duplicate rows, and need not terminate on cyclic data.
+* A recursive common table expression within a subquery, such as a derived table, an `IN` subquery, or the query of another `WITH` element: "Recursive CTE in subquery are not supported".
+* A non-recursive operand that is a set operation, such as `(a UNION b) UNION ALL recursive`: "Recursive CTE must be a union all of two subqueries".
+* `DISTINCT` in the recursive operand: "The recursive subquery of CTE ... can not have distinct clause".
+* A lateral join (unnesting) in the recursive operand: "Unnesting in recursive CTEs is not supported yet".
+
+A recursion of 1,000 iterations completes on Redshift Serverless.

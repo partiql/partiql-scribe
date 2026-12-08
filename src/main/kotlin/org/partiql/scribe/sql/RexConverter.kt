@@ -106,6 +106,11 @@ public class Locals(
 ) {
     private var windowFuncOffset: Int = -1
 
+    /**
+     * True for the scope of the root query (see [PlanToAst.apply]). The converters of subqueries add scopes to it.
+     */
+    internal var root: Boolean = false
+
     init {
         windowFuncOffset = env.indexOfFirst { it.name.startsWith("\$window_func_") }
     }
