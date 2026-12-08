@@ -183,6 +183,7 @@ public class org/partiql/scribe/sql/PlanToAst {
 	public fun <init> (Lorg/partiql/spi/catalog/Session;Lorg/partiql/scribe/sql/SqlCalls;Lorg/partiql/scribe/ScribeContext;)V
 	public fun apply (Lorg/partiql/plan/Plan;)Lorg/partiql/ast/AstNode;
 	public fun getFunction (Ljava/lang/String;Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
+	public fun getFunction (Ljava/lang/String;Ljava/util/List;Lorg/partiql/spi/types/PType;)Lorg/partiql/ast/expr/Expr;
 	public fun getGlobal (Lorg/partiql/spi/catalog/Identifier;)Lorg/partiql/ast/Identifier;
 	public final fun getRelConverter ()Lorg/partiql/scribe/sql/RelConverter;
 	public fun getRelConverter (Ljava/util/List;)Lorg/partiql/scribe/sql/RelConverter;
@@ -323,6 +324,8 @@ public abstract class org/partiql/scribe/sql/SqlCalls {
 	public fun getAggregateRules ()Ljava/util/Map;
 	public fun getRoutineRules ()Ljava/util/Map;
 	public fun getRules ()Ljava/util/Map;
+	public fun getTypedRoutineRules ()Ljava/util/Map;
+	public fun getTypedRules ()Ljava/util/Map;
 	public fun gtFn (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public fun gteFn (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public fun inCollection (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
@@ -342,6 +345,7 @@ public abstract class org/partiql/scribe/sql/SqlCalls {
 	public fun position (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public fun replace (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public final fun retarget (Ljava/lang/String;Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
+	public final fun retarget (Ljava/lang/String;Ljava/util/List;Lorg/partiql/spi/types/PType;)Lorg/partiql/ast/expr/Expr;
 	public fun split (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public fun substring (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;
 	public fun timesFn (Ljava/util/List;)Lorg/partiql/ast/expr/Expr;

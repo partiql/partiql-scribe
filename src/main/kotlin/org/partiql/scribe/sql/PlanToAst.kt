@@ -14,6 +14,7 @@ import org.partiql.plan.RoutineRef
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.spi.catalog.Session
+import org.partiql.spi.types.PType
 import org.partiql.ast.Identifier as AstIdentifier
 import org.partiql.spi.catalog.Identifier as SpiIdentifier
 
@@ -58,11 +59,22 @@ public open class PlanToAst(
         args: SqlArgs,
     ): Expr = calls.retarget(name, args)
 
+    /**
+     * Translates a call given its resolved [returnType]. Uses a [SqlCalls.typedRules] entry for [name] if there is one,
+     * else [getFunction] without the return type, so overrides of that overload still apply.
+     */
+    public open fun getFunction(
+        name: String,
+        args: SqlArgs,
+        returnType: PType,
+    ): Expr = calls.typedRule(name)?.invoke(args, returnType) ?: getFunction(name, args)
+
     internal fun getFunction(
         routineRef: RoutineRef?,
         name: String,
         args: SqlArgs,
-    ): Expr = routineRef?.let { calls.retarget(it, args) } ?: getFunction(name, args)
+        returnType: PType,
+    ): Expr = routineRef?.let { calls.retarget(it, args, returnType) } ?: getFunction(name, args, returnType)
 
     internal fun getJson(call: JsonCall): Expr = calls.json(call)
 
