@@ -919,49 +919,35 @@ public open class RelConverter(
     /**
      * Converts the body of a recursive WITH list element to `seed UNION [ALL] recursive`.
      *
-     * The planner combines multiple non-recursive (resp. recursive) operands with UNION ALL, and renames their columns
-     * per the column list (which is required, and which [visitWith] emits instead); see [recursiveOperands].
+     * The planner renames the columns of each operand per the column list (which is required, and which [visitWith]
+     * emits instead), casting them to the column types; the renaming projections are removed, and the casts are kept in
+     * the operands (see [withCasts]). The planner only supports one non-recursive and one recursive operand, which all
+     * targets support. An operand that is itself a UNION (several operands, which the plan allows) is reported as
+     * unsupported, as targets differ on it.
      */
     override fun visitRecursiveUnion(
         rel: RelRecursiveUnion,
         ctx: Unit,
     ): ExprQuerySetFactory {
-        val operands = recursiveOperands(rel)
-        val seeds = operands.seeds.map { visit(it, ctx).toExprQuerySet() }
-        val recursives = operands.recursives.map { visit(it, ctx).toExprQuerySet() }
+        val columns = rel.type.fields.single().type.fields.map { it.name }
+        val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
+        val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
+        if (seed.input is RelUnion || recursive.input is RelUnion) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message = "Several non-recursive or recursive operands in the recursive common table expression ${rel.name}",
+                ),
+            )
+        }
         val setOp =
             SetOp.builder()
                 .setOpType(SetOpType.UNION())
                 .setq(if (rel.isAll) SetQuantifier.ALL() else SetQuantifier.DISTINCT())
                 .build()
-        // Engines require exactly two operands, the non-recursive and the recursive one, so each kind is grouped:
-        // `(seed_1 UNION ALL seed_2) UNION ALL (recursive_1 UNION ALL recursive_2)`.
-        val chain = { queries: List<ExprQuerySet> ->
-            queries.drop(1).fold(queries.first()) { lhs, rhs ->
-                ExprQuerySetFactory(QueryBodySetOpFactory(lhs = lhs, rhs = rhs, setOp = setOp)).toExprQuerySet()
-            }
-        }
-        return ExprQuerySetFactory(QueryBodySetOpFactory(lhs = chain(seeds), rhs = chain(recursives), setOp = setOp))
-    }
-
-    /**
-     * The non-recursive (seed) and recursive operands of a recursive WITH list element, see [recursiveOperands].
-     */
-    internal class RecursiveOperands(val seeds: List<Rel>, val recursives: List<Rel>)
-
-    /**
-     * Returns the non-recursive and recursive operands of [rel]. The planner combines several non-recursive (resp.
-     * recursive) operands with UNION ALL, and renames their columns per the column list (casting them to the column
-     * types); the renaming projections are removed, and the casts are kept in each operand (see [withCasts]).
-     *
-     * A target that does not support several operands of a kind can check their number when overriding
-     * [visitRecursiveUnion].
-     */
-    internal fun recursiveOperands(rel: RelRecursiveUnion): RecursiveOperands {
-        val columns = rel.type.fields.single().type.fields.map { it.name }
-        val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
-        val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
-        return RecursiveOperands(operands(seed), operands(recursive))
+        val lhs = visit(withCasts(seed.input, seed.casts), ctx).toExprQuerySet()
+        val rhs = visit(withCasts(recursive.input, recursive.casts), ctx).toExprQuerySet()
+        return ExprQuerySetFactory(QueryBodySetOpFactory(lhs = lhs, rhs = rhs, setOp = setOp))
     }
 
     private fun invalidRecursiveUnion(rel: RelRecursiveUnion): Nothing =
@@ -989,12 +975,6 @@ public open class RelConverter(
      * cast to, if any (see [columnRename]).
      */
     private class Renamed(val input: Rel, val casts: List<PType?>)
-
-    /**
-     * Returns the operands of the renamed input (the planner combines several operands with UNION ALL), each casting
-     * its columns per [Renamed.casts].
-     */
-    private fun operands(renamed: Renamed): List<Rel> = unionAllOperands(renamed.input).map { withCasts(it, renamed.casts) }
 
     /**
      * Returns [operand] with its i-th column cast to the i-th of [casts] (if any), so that the casts of the planner are
@@ -1030,12 +1010,6 @@ public open class RelConverter(
             else -> operand
         }
     }
-
-    private fun unionAllOperands(rel: Rel): List<Rel> =
-        when {
-            rel is RelUnion && rel.isAll -> unionAllOperands(rel.left) + unionAllOperands(rel.right)
-            else -> listOf(rel)
-        }
 
     /**
      * Returns the input of [rel] if [rel] renames the columns of its input per the WITH column list [columns], i.e. it

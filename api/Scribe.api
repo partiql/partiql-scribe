@@ -828,8 +828,6 @@ public class org/partiql/scribe/targets/trino/TrinoRelConverter : org/partiql/sc
 	public synthetic fun <init> (Lorg/partiql/scribe/targets/trino/TrinoPlanToAst;Lorg/partiql/scribe/ScribeContext;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
 	public synthetic fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitCorrelate (Lorg/partiql/plan/rel/RelCorrelate;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
-	public synthetic fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Ljava/lang/Object;)Ljava/lang/Object;
-	public fun visitRecursiveUnion (Lorg/partiql/plan/rel/RelRecursiveUnion;Lkotlin/Unit;)Lorg/partiql/scribe/sql/ExprQuerySetFactory;
 }
 
 public class org/partiql/scribe/targets/trino/TrinoRewriter : org/partiql/plan/OperatorRewriter {

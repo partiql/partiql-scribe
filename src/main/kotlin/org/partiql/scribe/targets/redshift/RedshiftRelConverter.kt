@@ -83,11 +83,6 @@ public open class RedshiftRelConverter(
     ): ExprQuerySetFactory {
         // "The recursive subquery of CTE ... can not have distinct clause", and "Unnesting in recursive CTEs is not
         // supported yet".
-        // "Recursive CTE must be a union all of two subqueries".
-        val operands = recursiveOperands(rel)
-        if (operands.seeds.size > 1 || operands.recursives.size > 1) {
-            unsupportedRecursion("several non-recursive or recursive operands in a recursive common table expression")
-        }
         if (rel.recursive.contains { it is RelDistinct }) {
             unsupportedRecursion("DISTINCT in the recursive operand of a recursive common table expression")
         }

@@ -6,7 +6,6 @@ import org.partiql.ast.FromType
 import org.partiql.ast.Identifier
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelFilter
-import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rel.RelScan
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -28,25 +27,6 @@ public open class TrinoRelConverter(transform: TrinoPlanToAst, context: ScribeCo
     internal companion object {
         val MARKER_UNNEST = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}UNNEST"
         val MARKER_LATERAL = "${org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX}LATERAL"
-    }
-
-    /**
-     * Trino rejects several recursive operands ("multiple recursive references in the step relation of recursion"),
-     * though it supports several non-recursive operands.
-     */
-    override fun visitRecursiveUnion(
-        rel: RelRecursiveUnion,
-        ctx: Unit,
-    ): ExprQuerySetFactory {
-        if (recursiveOperands(rel).recursives.size > 1) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
-                    message = "Trino does not support several recursive operands in the recursive common table expression ${rel.name}",
-                ),
-            )
-        }
-        return super.visitRecursiveUnion(rel, ctx)
     }
 
     override fun visitCorrelate(
