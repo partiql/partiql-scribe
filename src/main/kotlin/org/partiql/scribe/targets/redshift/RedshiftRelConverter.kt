@@ -64,7 +64,7 @@ public open class RedshiftRelConverter(
         rel: RelWith,
         ctx: Unit,
     ): ExprQuerySetFactory {
-        val recursive = rel.elements.any { (it.representation as? RexSelect)?.input is RelRecursiveUnion }
+        val recursive = rel.elements.any { it.isRecursive() }
         if (recursive && !isRoot) {
             unsupportedRecursion("a recursive common table expression within a subquery")
         }

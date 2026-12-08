@@ -64,6 +64,7 @@ import org.partiql.plan.Operator
 import org.partiql.plan.OperatorVisitor
 import org.partiql.plan.Operators
 import org.partiql.plan.WindowFunctionNode
+import org.partiql.plan.WithListElement
 import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelAggregate
 import org.partiql.plan.rel.RelCorrelate
@@ -902,7 +903,7 @@ public open class RelConverter(
                 val query =
                     when {
                         columns.isEmpty() -> representation
-                        (representation as? RexSelect)?.input is RelRecursiveUnion -> representation
+                        element.isRecursive() -> representation
                         else -> (renamedInput(representation, columns) as? RelScan)?.rex ?: representation
                     }
                 withListElement(
@@ -917,7 +918,7 @@ public open class RelConverter(
                 elements = withElements,
                 // The planner only accepts a column list in a WITH RECURSIVE clause, which may have no recursive element.
                 isRecursive =
-                    rel.elements.any { it.columns.isNotEmpty() || (it.representation as? RexSelect)?.input is RelRecursiveUnion },
+                    rel.elements.any { it.columns.isNotEmpty() || it.isRecursive() },
             )
         return querySet
     }
@@ -928,8 +929,10 @@ public open class RelConverter(
      * The planner renames the columns of each operand per the column list (which is required, and which [visitWith]
      * emits instead), casting them to the column types; the renaming projections are removed, and the casts are kept in
      * the operands (see [withCasts]). The planner only supports one non-recursive and one recursive operand, which all
-     * targets support. An operand that is itself a UNION (several operands, which the plan allows) is reported as
-     * unsupported, as targets differ on it.
+     * targets support. The non-recursive operand may be a set operation, e.g. `(a UNION b) UNION ALL recursive`, which
+     * is emitted as is (a target that does not support it, e.g. Redshift, reports it). A recursive operand that is a set
+     * operation (e.g. several recursive operands, which the plan allows) is reported as unsupported, as targets differ
+     * on it.
      */
     override fun visitRecursiveUnion(
         rel: RelRecursiveUnion,
@@ -995,6 +998,11 @@ public open class RelConverter(
         val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
         return seed to recursive
     }
+
+    /**
+     * Returns true if this WITH list element is recursive, i.e. its representation is a recursive union.
+     */
+    internal fun WithListElement.isRecursive(): Boolean = (representation as? RexSelect)?.input is RelRecursiveUnion
 
     /**
      * Returns true if this relation is a set operation, e.g. `a UNION b`.
