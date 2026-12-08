@@ -55,7 +55,7 @@ public open class RedshiftRexConverter(
         rejectJsonComparison(rex)
         val fn = rex.function
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
-        return transform.getFunction(rex.routineRef, fn.signature.name, args)
+        return transform.getFunction(rex.routineRef, fn.signature.name, args, rex.type.pType)
     }
 
     override fun visitDispatch(
@@ -64,7 +64,7 @@ public open class RedshiftRexConverter(
     ): Expr {
         val fn = rex.functions.first()
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
-        return transform.getFunction(rex.routineRef, fn.signature.name, args)
+        return transform.getFunction(rex.routineRef, fn.signature.name, args, rex.type.pType)
     }
 
     override fun visitNullIf(
