@@ -31,6 +31,7 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.plan.Operator
 import org.partiql.plan.OperatorVisitor
 import org.partiql.plan.rel.Rel
+import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rex.Rex
 import org.partiql.plan.rex.RexArray
 import org.partiql.plan.rex.RexBag
@@ -975,6 +976,28 @@ public open class RexConverter(
     internal fun unsupported(message: String): Nothing = listener.unsupported(message)
 
     override fun visitSelect(
+        rex: RexSelect,
+        ctx: Unit,
+    ): Expr {
+        val inputRel = rex.input
+        // A reference to a recursive WITH list element, which the planner replaces with the definition of the element
+        // when it inlines the WITH clause (the default; see `PartiQLPlannerBuilder.forceInlineWithClause`). It is
+        // emitted as a reference to the element, whose definition is emitted in the WITH clause (see
+        // [recursiveDefinition]); the definition only holds as the body of the element, as it references the element
+        // (e.g. `SELECT r.n + 1 FROM r`), and its columns are named by the column list of the element.
+        if (inputRel is RelRecursiveUnion) {
+            return exprVarRef(identifier = Identifier.delimited(inputRel.name), isQualified = false)
+        }
+        return convertSelect(rex, ctx)
+    }
+
+    /**
+     * Converts [rex], the representation of a recursive WITH list element (a `SELECT VALUE` over a recursive union), to
+     * the query of the element; see [RelConverter.visitRecursiveUnion].
+     */
+    internal fun recursiveDefinition(rex: RexSelect): Expr = convertSelect(rex, Unit)
+
+    private fun convertSelect(
         rex: RexSelect,
         ctx: Unit,
     ): Expr {

@@ -900,15 +900,15 @@ public open class RelConverter(
                 // The planner renames the columns of an element having a column list with a projection; the
                 // projection is removed, and the column list is emitted instead (see [visitRecursiveUnion]).
                 val representation = element.representation
-                val query =
+                val asQuery =
                     when {
-                        columns.isEmpty() -> representation
-                        element.isRecursive() -> representation
-                        else -> (renamedInput(representation, columns) as? RelScan)?.rex ?: representation
+                        element.isRecursive() -> rexConverter.recursiveDefinition(representation as RexSelect)
+                        columns.isEmpty() -> rexConverter.apply(representation)
+                        else -> rexConverter.apply((renamedInput(representation, columns) as? RelScan)?.rex ?: representation)
                     }
                 withListElement(
                     queryName = Identifier.Simple.delimited(name),
-                    asQuery = rexConverter.apply(query) as ExprQuerySet,
+                    asQuery = asQuery as ExprQuerySet,
                     columnList = columns.takeIf { it.isNotEmpty() }?.map { Identifier.Simple.delimited(it) },
                 )
             }
