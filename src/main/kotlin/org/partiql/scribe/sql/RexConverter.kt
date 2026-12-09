@@ -986,10 +986,25 @@ public open class RexConverter(
         // [recursiveDefinition]); the definition only holds as the body of the element, as it references the element
         // (e.g. `SELECT r.n + 1 FROM r`), and its columns are named by the column list of the element.
         if (inputRel is RelRecursiveUnion) {
+            // The planner keeps the WITH clause, with every element, when it inlines it; a reference to an element
+            // that no enclosing WITH clause emits would read another table of that name.
+            if (inputRel.name !in locals.cteNames()) {
+                listener.reportAndThrow(
+                    ScribeProblem.simpleError(
+                        code = ScribeProblem.INVALID_PLAN,
+                        message =
+                            "Malformed plan, the recursive WITH list element ${inputRel.name} is referenced outside of " +
+                                "its WITH clause",
+                    ),
+                )
+            }
             return exprVarRef(identifier = Identifier.delimited(inputRel.name), isQualified = false)
         }
         return convertSelect(rex, ctx)
     }
+
+    /** The names of the WITH list elements of this scope and of its enclosing scopes. */
+    private fun Locals.cteNames(): Set<String> = ctes.toSet() + outer.flatMap { it.cteNames() }
 
     /**
      * Converts [rex], the representation of a recursive WITH list element (a `SELECT VALUE` over a recursive union), to

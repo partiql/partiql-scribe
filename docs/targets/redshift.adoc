@@ -293,6 +293,7 @@ The exception is a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result, 
 
 Scribe translates the recursive common table expressions that PartiQL supports: a `WITH RECURSIVE` element of the form `<non-recursive query> UNION [ALL] <recursive query>`, with one non-recursive and one recursive operand, the non-recursive one first, and a column list.
 Scribe emits the column list, and casts the columns of the recursive operand to the column types (those of the non-recursive operand).
+A planner that inlines the WITH clause (the default; see `PartiQLPlannerBuilder.forceInlineWithClause`) rejects a recursive element that contains a lateral join, e.g. `FROM r AS e, e.arr AS v` ("WITH list element containing a lateral (correlated) join"); plan with `forceInlineWithClause(false)` to translate it.
 
 These are UNSUPPORTED_PLAN_TO_AST_CONVERSION errors on Redshift, as Redshift rejects them:
 

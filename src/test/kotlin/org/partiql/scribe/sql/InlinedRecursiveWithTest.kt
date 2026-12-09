@@ -2,6 +2,7 @@ package org.partiql.scribe.sql
 
 import org.junit.jupiter.api.DynamicTest
 import org.junit.jupiter.api.DynamicTest.dynamicTest
+import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.TestFactory
 import org.partiql.parser.PartiQLParser
 import org.partiql.plan.Plan
@@ -21,6 +22,8 @@ import org.partiql.scribe.utils.SessionProvider
 import org.partiql.spi.catalog.Session
 import java.util.stream.Stream
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.test.fail
 
 /**
@@ -45,10 +48,32 @@ class InlinedRecursiveWithTest {
         )
 
     /**
-     * The `with-recursive` tests whose WITH clauses only have recursive elements; a non-recursive element is emitted
-     * inlined where it is referenced, so its output differs when the WITH clause is inlined.
+     * The `with-recursive` tests that are not compared, and why. Every other `with-recursive` test is compared, so that
+     * a new one is too, unless it is added here.
      */
-    private val tests = listOf(0, 1, 2, 4, 5, 7, 8, 9, 11, 12, 13, 14, 16, 17).map { "with-recursive-%02d".format(it) }
+    private val excluded =
+        mapOf(
+            // A non-recursive element is emitted inlined where it is referenced, so its output differs when inlined
+            "with-recursive-03" to "a non-recursive element",
+            "with-recursive-06" to "a non-recursive element",
+            "with-recursive-15" to "a non-recursive element",
+            // The inlining planner rejects a recursive element that contains a lateral join (FEATURE_NOT_SUPPORTED)
+            "with-recursive-10" to "a lateral join, which the inlining planner rejects",
+        )
+
+    private val tests =
+        inputs.iterator().asSequence()
+            .map { it.key }
+            .filter { it.group == "basics" && it.name.startsWith("with-recursive-") && it.name !in excluded }
+            .map { it.name }
+            .sorted()
+            .toList()
+
+    @Test
+    fun excludedTestsExist() {
+        excluded.keys.forEach { name -> assertNotNull(inputs[ScribeTest.Key("basics", name)], "No test $name") }
+        assertTrue(tests.size >= 14, "Expected the with-recursive tests, got $tests")
+    }
 
     @TestFactory
     fun inlinedReferences(): Stream<DynamicTest> =
