@@ -31,6 +31,7 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.plan.Operator
 import org.partiql.plan.OperatorVisitor
 import org.partiql.plan.rel.Rel
+import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rex.Rex
 import org.partiql.plan.rex.RexArray
 import org.partiql.plan.rex.RexBag
@@ -56,6 +57,7 @@ import org.partiql.plan.rex.RexSubqueryIn
 import org.partiql.plan.rex.RexSubqueryTest
 import org.partiql.plan.rex.RexTable
 import org.partiql.plan.rex.RexVar
+import org.partiql.plan.rex.RexWorkingTable
 import org.partiql.scribe.HIDDEN_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -104,6 +106,11 @@ public class Locals(
     internal val ctes: List<String> = emptyList(),
 ) {
     private var windowFuncOffset: Int = -1
+
+    /**
+     * True for the scope of the root query (see [PlanToAst.apply]). The converters of subqueries add scopes to it.
+     */
+    internal var root: Boolean = false
 
     init {
         windowFuncOffset = env.indexOfFirst { it.name.startsWith("\$window_func_") }
@@ -973,6 +980,43 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         val inputRel = rex.input
+        // A reference to a recursive WITH list element, which the planner replaces with the definition of the element
+        // when it inlines the WITH clause (the default; see `PartiQLPlannerBuilder.forceInlineWithClause`). It is
+        // emitted as a reference to the element, whose definition is emitted in the WITH clause (see
+        // [recursiveDefinition]); the definition only holds as the body of the element, as it references the element
+        // (e.g. `SELECT r.n + 1 FROM r`), and its columns are named by the column list of the element.
+        if (inputRel is RelRecursiveUnion) {
+            // The planner keeps the WITH clause, with every element, when it inlines it; a reference to an element
+            // that no enclosing WITH clause emits would read another table of that name.
+            if (inputRel.name !in locals.cteNames()) {
+                listener.reportAndThrow(
+                    ScribeProblem.simpleError(
+                        code = ScribeProblem.INVALID_PLAN,
+                        message =
+                            "Malformed plan, the recursive WITH list element ${inputRel.name} is referenced outside of " +
+                                "its WITH clause",
+                    ),
+                )
+            }
+            return exprVarRef(identifier = Identifier.delimited(inputRel.name), isQualified = false)
+        }
+        return convertSelect(rex, ctx)
+    }
+
+    /** The names of the WITH list elements of this scope and of its enclosing scopes. */
+    private fun Locals.cteNames(): Set<String> = ctes.toSet() + outer.flatMap { it.cteNames() }
+
+    /**
+     * Converts [rex], the representation of a recursive WITH list element (a `SELECT VALUE` over a recursive union), to
+     * the query of the element; see [RelConverter.visitRecursiveUnion].
+     */
+    internal fun recursiveDefinition(rex: RexSelect): Expr = convertSelect(rex, Unit)
+
+    private fun convertSelect(
+        rex: RexSelect,
+        ctx: Unit,
+    ): Expr {
+        val inputRel = rex.input
         checkSubquery(inputRel)
         val relConverter = transform.getRelConverter(locals.outer + listOf(locals))
         return relConverter.apply(inputRel, ctx).toExprQuerySet()
@@ -1085,6 +1129,14 @@ public open class RexConverter(
                 )
         return exprVarRef(global, isQualified = false)
     }
+
+    /**
+     * The recursive self-reference of a recursive WITH list element; see [RelConverter.visitRecursiveUnion].
+     */
+    override fun visitWorkingTable(
+        rex: RexWorkingTable,
+        ctx: Unit,
+    ): Expr = exprVarRef(identifier = Identifier.delimited(rex.name), isQualified = false)
 
     override fun visitVar(
         rex: RexVar,

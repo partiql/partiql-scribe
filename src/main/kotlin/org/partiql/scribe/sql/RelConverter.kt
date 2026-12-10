@@ -62,7 +62,9 @@ import org.partiql.plan.Exclusion
 import org.partiql.plan.JoinType
 import org.partiql.plan.Operator
 import org.partiql.plan.OperatorVisitor
+import org.partiql.plan.Operators
 import org.partiql.plan.WindowFunctionNode
+import org.partiql.plan.WithListElement
 import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelAggregate
 import org.partiql.plan.rel.RelCorrelate
@@ -76,6 +78,7 @@ import org.partiql.plan.rel.RelJoin
 import org.partiql.plan.rel.RelLimit
 import org.partiql.plan.rel.RelOffset
 import org.partiql.plan.rel.RelProject
+import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rel.RelScan
 import org.partiql.plan.rel.RelSort
 import org.partiql.plan.rel.RelType
@@ -83,7 +86,13 @@ import org.partiql.plan.rel.RelUnion
 import org.partiql.plan.rel.RelUnpivot
 import org.partiql.plan.rel.RelWindow
 import org.partiql.plan.rel.RelWith
+import org.partiql.plan.rex.Rex
+import org.partiql.plan.rex.RexCast
 import org.partiql.plan.rex.RexLit
+import org.partiql.plan.rex.RexPathKey
+import org.partiql.plan.rex.RexSelect
+import org.partiql.plan.rex.RexStruct
+import org.partiql.plan.rex.RexVar
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.utils.isUnknown
@@ -183,6 +192,12 @@ public open class RelConverter(
     internal val outer: List<Locals> = emptyList(),
 ) : OperatorVisitor<ExprQuerySetFactory, Unit> {
     internal val listener = context.getProblemListener()
+
+    /**
+     * True if this converts the root query, rather than a subquery (see [Locals.root]).
+     */
+    internal val isRoot: Boolean
+        get() = outer.singleOrNull()?.root == true
 
     /** True for JSON, and for a row, a struct, an array or a bag that holds a value of type JSON. */
     private fun PType.containsJson(): Boolean =
@@ -881,20 +896,193 @@ public open class RelConverter(
         val withElements =
             rel.elements.map { element ->
                 val name = element.name
-                val repr = rexConverter.apply(element.representation)
+                val columns = element.columns
+                // The planner renames the columns of an element having a column list with a projection; the
+                // projection is removed, and the column list is emitted instead (see [visitRecursiveUnion]).
+                val representation = element.representation
+                val asQuery =
+                    when {
+                        element.isRecursive() -> rexConverter.recursiveDefinition(representation as RexSelect)
+                        columns.isEmpty() -> rexConverter.apply(representation)
+                        else -> rexConverter.apply((renamedInput(representation, columns) as? RelScan)?.rex ?: representation)
+                    }
                 withListElement(
                     queryName = Identifier.Simple.delimited(name),
-                    asQuery = repr as ExprQuerySet,
-                    columnList = null,
+                    asQuery = asQuery as ExprQuerySet,
+                    columnList = columns.takeIf { it.isNotEmpty() }?.map { Identifier.Simple.delimited(it) },
                 )
             }
         val querySet = transform.getRelConverter(outer + listOf(withLocals)).visit(rel.input, ctx)
         querySet.with =
             Ast.with(
                 elements = withElements,
-                isRecursive = false,
+                // The planner only accepts a column list in a WITH RECURSIVE clause, which may have no recursive element.
+                isRecursive =
+                    rel.elements.any { it.columns.isNotEmpty() || it.isRecursive() },
             )
         return querySet
+    }
+
+    /**
+     * Converts the body of a recursive WITH list element to `seed UNION [ALL] recursive`.
+     *
+     * The planner renames the columns of each operand per the column list (which is required, and which [visitWith]
+     * emits instead), casting them to the column types; the renaming projections are removed, and the casts are kept in
+     * the operands (see [withCasts]). The planner only supports one non-recursive and one recursive operand, which all
+     * targets support. The non-recursive operand may be a set operation, e.g. `(a UNION b) UNION ALL recursive`, which
+     * is emitted as is (a target that does not support it, e.g. Redshift, reports it). A recursive operand that is a set
+     * operation (e.g. several recursive operands, which the plan allows) is reported as unsupported, as targets differ
+     * on it.
+     */
+    override fun visitRecursiveUnion(
+        rel: RelRecursiveUnion,
+        ctx: Unit,
+    ): ExprQuerySetFactory {
+        val (seed, recursive) = recursiveOperands(rel)
+        // The planner requires the recursive operand to be a SELECT; a set operation (e.g. several recursive operands,
+        // which the plan allows) is not supported, as targets differ on it. A non-recursive operand may be a set
+        // operation, e.g. `(a UNION b) UNION ALL recursive`; a target that does not support it reports it.
+        if (recursive.input.isSetOperation()) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                    message =
+                        "Scribe does not support a recursive operand that is a set operation in the recursive common table " +
+                            "expression ${rel.name}",
+                ),
+            )
+        }
+        val setOp =
+            SetOp.builder()
+                .setOpType(SetOpType.UNION())
+                .setq(if (rel.isAll) SetQuantifier.ALL() else SetQuantifier.DISTINCT())
+                .build()
+        val lhs = visit(withCasts(rel, seed.input, seed.casts), ctx).toExprQuerySet()
+        val rhs = visit(withCasts(rel, recursive.input, recursive.casts), ctx).toExprQuerySet()
+        return ExprQuerySetFactory(QueryBodySetOpFactory(lhs = lhs, rhs = rhs, setOp = setOp))
+    }
+
+    private fun invalidRecursiveUnion(rel: RelRecursiveUnion): Nothing =
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.INVALID_PLAN,
+                message = "Malformed plan, the operands of the recursive WITH list element ${rel.name} do not rename their columns",
+            ),
+        )
+
+    /**
+     * Returns the input of the projection renaming the columns of the rows of [representation] (a `SELECT VALUE` over
+     * that projection) per the WITH column list [columns], if any.
+     */
+    private fun renamedInput(
+        representation: Rex,
+        columns: List<String>,
+    ): Rel? {
+        val input = (representation as? RexSelect)?.input ?: return null
+        return columnRename(input, columns)?.input
+    }
+
+    /**
+     * The input of a projection renaming the columns of its rows per a WITH column list, and the type each column is
+     * cast to, if any (see [columnRename]).
+     */
+    internal class Renamed(val input: Rel, val casts: List<PType?>)
+
+    /**
+     * Returns the non-recursive and the recursive operand of [rel], without the planner's column renaming projections.
+     */
+    internal fun recursiveOperands(rel: RelRecursiveUnion): Pair<Renamed, Renamed> {
+        val row = rel.type.fields.singleOrNull()?.type?.takeIf { it.code() == PType.ROW } ?: invalidRecursiveUnion(rel)
+        val columns = row.fields.map { it.name }
+        val seed = columnRename(rel.seed, columns) ?: invalidRecursiveUnion(rel)
+        val recursive = columnRename(rel.recursive, columns) ?: invalidRecursiveUnion(rel)
+        return seed to recursive
+    }
+
+    /**
+     * Returns true if this WITH list element is recursive, i.e. its representation is a recursive union.
+     */
+    internal fun WithListElement.isRecursive(): Boolean = (representation as? RexSelect)?.input is RelRecursiveUnion
+
+    /**
+     * Returns true if this relation is a set operation, e.g. `a UNION b`.
+     */
+    internal fun Rel.isSetOperation(): Boolean = this is RelUnion || this is RelIntersect || this is RelExcept
+
+    /**
+     * Returns [operand] with its i-th column cast to the i-th of [casts] (if any), so that the casts of the planner are
+     * reproduced in the select list of the operand, e.g. `SELECT CAST(x.n AS BIGINT) ...`.
+     *
+     * The planner only casts a column to a type that is the same or wider (or from a dynamic type). An operand whose
+     * columns cannot be cast (it is not a select list with one expression per column) is reported as unsupported,
+     * rather than dropping the casts.
+     */
+    private fun withCasts(
+        rel: RelRecursiveUnion,
+        operand: Rel,
+        casts: List<PType?>,
+    ): Rel {
+        if (casts.all { it == null }) {
+            return operand
+        }
+        val operators = Operators.STANDARD
+        return when (operand) {
+            is RelDistinct -> operators.distinct(withCasts(rel, operand.input, casts)).also { it.type = operand.type }
+            is RelProject -> {
+                val struct = operand.projections.singleOrNull() as? RexStruct
+                if (struct == null || struct.fields.size != casts.size) {
+                    uncastableOperand(rel)
+                }
+                val fields =
+                    struct.fields.mapIndexed { i, field ->
+                        val target = casts[i]
+                        val value = if (target == null) field.value else operators.cast(field.value, target)
+                        RexStruct.field(field.key, value)
+                    }
+                val projection = operators.struct(fields).also { it.type = struct.type }
+                operators.project(operand.input, listOf(projection)).also { it.type = operand.type }
+            }
+            else -> uncastableOperand(rel)
+        }
+    }
+
+    private fun uncastableOperand(rel: RelRecursiveUnion): Nothing =
+        listener.reportAndThrow(
+            ScribeProblem.simpleError(
+                code = ScribeProblem.UNSUPPORTED_PLAN_TO_AST_CONVERSION,
+                message =
+                    "Scribe cannot cast the columns of an operand of the recursive common table expression ${rel.name} to the column types",
+            ),
+        )
+
+    /**
+     * Returns the input of [rel] if [rel] renames the columns of its input per the WITH column list [columns], i.e. it
+     * is the projection `{ 'c_1': v['f_1'], ..., 'c_n': v['f_n'] }` of the single binding `v` of its input. A column may
+     * also be cast, `'c_i': CAST(v['f_i'] AS t_i)`, as the planner casts the rows of the recursive operand of a recursive
+     * WITH list element to the column types.
+     *
+     * The i-th key is not checked to read the i-th field of the input: the planner renames the columns by position, and
+     * the column list (the keys) is what Scribe emits.
+     */
+    private fun columnRename(
+        rel: Rel,
+        columns: List<String>,
+    ): Renamed? {
+        val projection = (rel as? RelProject)?.projections?.singleOrNull() as? RexStruct ?: return null
+        val keys = mutableListOf<String>()
+        val casts = mutableListOf<PType?>()
+        for (field in projection.fields) {
+            val key = (field.key as? RexLit)?.datum?.takeIf { it.type.code() == PType.STRING }?.string ?: return null
+            val cast = field.value as? RexCast
+            val path = (cast?.operand ?: field.value) as? RexPathKey ?: return null
+            val root = path.operand as? RexVar ?: return null
+            if (root.scope != 0 || root.offset != 0 || path.key !is RexLit) {
+                return null
+            }
+            keys.add(key)
+            casts.add(cast?.target)
+        }
+        return if (keys == columns) Renamed(rel.input, casts) else null
     }
 
     override fun visitWindow(

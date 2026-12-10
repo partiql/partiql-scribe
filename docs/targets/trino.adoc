@@ -261,3 +261,14 @@ for `1.10`, and a number with more than 17 significant digits is rounded, also f
 repeated key when it parses JSON, so it reads the last, and `JSON(text)` drops the others.
 * On Amazon Athena engine 3, `JSON_VALUE ... RETURNING` an integer type on an element of `FROM` over a value of type JSON
 fails with an internal error (https://github.com/partiql/partiql-scribe/issues/273).
+
+[#recursive-ctes]
+== Recursive common table expressions
+
+Scribe translates the recursive common table expressions that PartiQL supports: a `WITH RECURSIVE` element of the form `<non-recursive query> UNION [ALL] <recursive query>`, with one non-recursive and one recursive operand, the non-recursive one first, and a column list.
+Scribe emits the column list, and casts the columns of the recursive operand to the column types (those of the non-recursive operand).
+A planner that inlines the WITH clause (the default; see `PartiQLPlannerBuilder.forceInlineWithClause`) rejects a recursive element that contains a lateral join, e.g. `FROM r AS e, e.arr AS v` ("WITH list element containing a lateral (correlated) join"); plan with `forceInlineWithClause(false)` to translate it.
+
+By default, Trino unrolls a recursion to a depth of 10, and fails the query ("Recursion depth limit exceeded (10)") rather than returning part of the result.
+A query that needs more iterations can raise the limit with the session property `max_recursion_depth`.
+Trino also warns when a query exceeds its soft limit of 50 stages, which an unrolled recursion can, but the query completes.

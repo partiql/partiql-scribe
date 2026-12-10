@@ -34,7 +34,7 @@ public open class PlanToAst(
     public open fun apply(plan: Plan): AstNode {
         when (val action = plan.action) {
             is Action.Query -> {
-                val transform = getRexConverter(Locals(emptyList()))
+                val transform = getRexConverter(Locals(emptyList()).also { it.root = true })
                 val expr = transform.apply(action.rex)
                 return query(expr)
             }

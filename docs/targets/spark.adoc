@@ -74,3 +74,18 @@ rounded, and the number's text is Spark's: `1.10` is `1.1`, and `1e3` is `1000.0
 such as `"0x10"`.
 * `JSON_VALUE ... RETURNING` an integer rounds from 19 fractional digits, so a string with more digits can round
 differently.
+
+[#recursive-ctes]
+== Recursive common table expressions
+
+Spark supports `WITH RECURSIVE` as of Spark 4.1; the translations below were checked on Spark 4.1.2.
+
+Scribe translates the recursive common table expressions that PartiQL supports: a `WITH RECURSIVE` element of the form `<non-recursive query> UNION [ALL] <recursive query>`, with one non-recursive and one recursive operand, the non-recursive one first, and a column list.
+Scribe emits the column list, and casts the columns of the recursive operand to the column types (those of the non-recursive operand).
+A planner that inlines the WITH clause (the default; see `PartiQLPlannerBuilder.forceInlineWithClause`) rejects a recursive element that contains a lateral join, e.g. `FROM r AS e, e.arr AS v` ("WITH list element containing a lateral (correlated) join"); plan with `forceInlineWithClause(false)` to translate it.
+
+`UNION` (DISTINCT) is an UNSUPPORTED_PLAN_TO_AST_CONVERSION error, as Spark only supports `UNION ALL` in a recursive common table expression (`UNION_NOT_SUPPORTED_IN_RECURSIVE_CTE`).
+It isn't rewritten to `UNION ALL`, which keeps duplicate rows, and need not terminate on cyclic data.
+
+By default, Spark stops a recursion after 100 iterations, and fails the query (`RECURSION_LEVEL_LIMIT_EXCEEDED`) rather than returning part of the result.
+A query that needs more iterations can raise the limit with `MAX RECURSION LEVEL n`, which Scribe doesn't emit.

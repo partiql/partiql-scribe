@@ -1,0 +1,5 @@
+kind: Added
+body: 'Added support for recursive common table expressions (`WITH RECURSIVE`) for all targets; see the target docs for per-target limits.'
+time: 2026-12-03T12:18:39.906808-08:00
+custom:
+    Author: xd1313113
