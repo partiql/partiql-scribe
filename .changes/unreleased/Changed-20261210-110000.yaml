@@ -1,0 +1,5 @@
+kind: Changed
+body: Updated `partiql-lang-kotlin` to 1.10.0 (see its [CHANGELOG](https://github.com/partiql/partiql-lang-kotlin/blob/v1.10.0/CHANGELOG.md)).
+time: 2026-12-10T11:00:00-08:00
+custom:
+    Author: xd1313113
