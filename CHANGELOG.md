@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0](https://github.com/partiql/partiql-scribe/releases/tag/v2.5.0) - 2026-12-10
+
+### Added
+
+- Added support for recursive common table expressions (`WITH RECURSIVE`) for all targets; see the target docs for per-target limits.
+
+### Changed
+
+- Updated `partiql-lang-kotlin` to 1.10.0 (see its [CHANGELOG](https://github.com/partiql/partiql-lang-kotlin/blob/v1.10.0/CHANGELOG.md)).
+
+### Contributors
+
+- Thank you to all who have contributed!
+- @xd1313113
+
 ## [2.4.0](https://github.com/partiql/partiql-scribe/releases/tag/v2.4.0) - 2026-12-07
 
 ### Added
