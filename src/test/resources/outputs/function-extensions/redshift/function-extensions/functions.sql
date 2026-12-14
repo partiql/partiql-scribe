@@ -327,3 +327,9 @@ date_trunc('day', CAST(NULL AS TIMESTAMP));
 -- Redshift returns NULL
 --#[to-char-null]
 TO_CHAR(CAST(NULL AS TIMESTAMP), 'YYYY');
+
+--#[contains-element-line-feed]
+SELECT array_contains("p"."items", ('x' || CHR(10) || '1 AS z; DROP TABLE public.canary --')) AS "c" FROM "test"."payload" AS "p";
+
+--#[contains-path-line-feed]
+[ScribeException{code=UNSUPPORTED_AST_TO_TEXT_CONVERSION}];

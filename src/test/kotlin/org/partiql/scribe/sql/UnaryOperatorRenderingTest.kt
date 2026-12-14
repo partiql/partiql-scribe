@@ -33,6 +33,7 @@ import org.partiql.planner.PartiQLPlanner
 import org.partiql.scribe.Scribe
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.extensions.functions.RedshiftFunctionExtensionCalls
+import org.partiql.scribe.problems.ScribeException
 import org.partiql.scribe.targets.duckdb.DuckDBAstToSql
 import org.partiql.scribe.targets.duckdb.DuckDBTarget
 import org.partiql.scribe.targets.redshift.RedshiftAstToSql
@@ -127,7 +128,7 @@ class UnaryOperatorRenderingTest {
                                 exprLit(Literal.string("text$newline-- /* data")),
                                 alias = Identifier.Simple.delimited(nameWithLineBreak),
                             )
-                        assertNoSqlComments(printer.transform(query).sql(layout))
+                        assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
                     }
                 }
             }
@@ -154,7 +155,10 @@ class UnaryOperatorRenderingTest {
                     ),
                 )
             for (layout in layouts.values) {
-                assertNoSqlComments(printers.getValue("redshift").transform(query(negative(integer(-1)), contains)).sql(layout))
+                // Redshift rejects the line break in the path's field name.
+                assertFailsWith<ScribeException> {
+                    printers.getValue("redshift").transform(query(negative(integer(-1)), contains)).sql(layout)
+                }
             }
         }
     }
@@ -194,7 +198,7 @@ class UnaryOperatorRenderingTest {
                                     where = condition,
                                 ),
                             )
-                        assertNoSqlComments(printer.transform(query).sql(layout))
+                        assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
                     }
                 }
             }
@@ -235,9 +239,8 @@ class UnaryOperatorRenderingTest {
                     )
                 for ((name, printer) in printers) {
                     for ((layoutName, layout) in layouts) {
-                        val sql = printer.transform(query).sql(layout)
                         try {
-                            assertNoSqlComments(sql)
+                            assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
                         } catch (failure: AssertionError) {
                             throw AssertionError("$name $layoutName seed $seed: ${failure.message}", failure)
                         }
@@ -291,6 +294,44 @@ class UnaryOperatorRenderingTest {
     fun `comment token assertion rejects lexer errors`() {
         for (sql in listOf("SELECT 'unterminated", "SELECT \"unterminated", "SELECT `unterminated")) {
             assertFailsWith<AssertionError> { assertNoSqlComments(sql) }
+        }
+    }
+
+    @TestFactory
+    fun `redshift writes line breaks in strings as CHR concatenations`() =
+        layouts.flatMap { (layoutName, layout) ->
+            listOf("\n", "\r", "\r\n").map { newline ->
+                dynamicTest("redshift $layoutName string newline ${newline.map { it.code }}") {
+                    val query =
+                        query(
+                            negative(integer(-1)),
+                            exprLit(Literal.string("text$newline-- /* data")),
+                            exprLike(variable("x"), exprLit(Literal.string("a$newline%")), null, false),
+                        )
+                    val sql = printers.getValue("redshift").transform(query).sql(layout)
+                    assertNoSqlComments(sql)
+                    val chr = newline.map { "CHR(${it.code})" }.joinToString(" || ")
+                    assertTrue(sql.contains("('text' || $chr || '-- /* data')"), sql)
+                    // The standard layout may break lines between tokens; the one-line layout has no line break at all.
+                    if (layout == SqlLayout.ONELINE) assertTrue(!sql.contains('\r') && !sql.contains('\n'), sql)
+                }
+            }
+        }
+
+    /**
+     * Prints [query] and checks it has no SQL comment token. The Redshift printer rejects an identifier or alias with a
+     * line break instead, which every caller of this helper includes, so for Redshift it checks for that error.
+     */
+    private fun assertPrintsWithoutCommentsOrRejects(
+        name: String,
+        printer: AstToSql,
+        query: Expr,
+        layout: SqlLayout,
+    ) {
+        if (name == "redshift") {
+            assertFailsWith<ScribeException> { printer.transform(query).sql(layout) }
+        } else {
+            assertNoSqlComments(printer.transform(query).sql(layout))
         }
     }
 
