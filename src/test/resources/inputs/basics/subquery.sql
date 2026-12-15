@@ -91,3 +91,16 @@ SELECT b FROM T WHERE EXISTS (SELECT 1 FROM T AS t2 WHERE t2.b = T.b + 1);
 -- EXISTS on a collection keeps the collection-size check (#179)
 --#[subquery-exists-01]
 SELECT b FROM T WHERE EXISTS (T."array");
+
+-- A subquery that is a function argument keeps its parentheses (#242).
+--#[subquery-fn-arg-call]
+SELECT ABS((SELECT MAX(u.b) FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-fn-arg-coalesce]
+SELECT t.b FROM T AS t WHERE t.b >= COALESCE((SELECT MAX(u.b) FROM T AS u), 0);
+
+--#[subquery-fn-arg-nullif]
+SELECT NULLIF(t.b, (SELECT MAX(u.b) FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-fn-arg-aggregate]
+SELECT SUM((SELECT MAX(u.b) FROM T AS u)) AS x FROM T AS t;

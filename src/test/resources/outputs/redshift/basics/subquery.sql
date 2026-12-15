@@ -79,3 +79,15 @@ SELECT "T"."b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT 1 AS "_1" FROM "de
 
 --#[subquery-exists-01]
 [ScribeException{code=UNSUPPORTED_OPERATION}];
+
+--#[subquery-fn-arg-call]
+SELECT ABS((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
+
+--#[subquery-fn-arg-coalesce]
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" >= COALESCE((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 0);
+
+--#[subquery-fn-arg-nullif]
+SELECT NULLIF("t"."b", (SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
+
+--#[subquery-fn-arg-aggregate]
+SELECT sum((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";

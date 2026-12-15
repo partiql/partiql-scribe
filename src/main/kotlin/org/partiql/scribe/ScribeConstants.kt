@@ -35,3 +35,10 @@ internal const val MARKER_TRY_CAST: String = "${SCRIBE_MARKER_FN_PREFIX}TRY_CAST
  * type ([org.partiql.scribe.sql.AstToSql.jsonArrayType]), the form its `UNNEST` reads.
  */
 internal const val MARKER_JSON_ARRAY: String = "${SCRIBE_MARKER_FN_PREFIX}JSON_ARRAY"
+
+/**
+ * Wraps a subquery that is an argument of a function call, `COALESCE` or `NULLIF`, which
+ * [org.partiql.scribe.sql.AstToSql] renders as `(<subquery>)`. The upstream printer writes such an argument without
+ * its parentheses (#242).
+ */
+internal const val MARKER_PARENS: String = "${SCRIBE_MARKER_FN_PREFIX}PARENS"

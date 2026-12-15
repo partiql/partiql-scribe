@@ -10,6 +10,7 @@ import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprCast
 import org.partiql.ast.expr.ExprLit
 import org.partiql.ast.expr.ExprPath
+import org.partiql.ast.expr.ExprQuerySet
 import org.partiql.ast.expr.ExprVarRef
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
@@ -148,7 +149,13 @@ internal fun list(
     val h = SqlBlock.none()
     var t = h
     kids.forEachIndexed { i, child ->
-        t = child.accept(visitor, t)
+        // A subquery needs its own parentheses as an element of a list, e.g. a function argument (#242).
+        t =
+            if (child is ExprQuerySet) {
+                child.accept(visitor, t concat "(") concat ")"
+            } else {
+                child.accept(visitor, t)
+            }
         t = if (delimiter != null && (i + 1) < kids.size) t concat delimiter else t
     }
     return SqlBlock.Nest(

@@ -92,3 +92,15 @@ SELECT "T"['b'] AS "b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT 1 AS "_1" 
 
 --#[subquery-exists-01]
 SELECT "T"['b'] AS "b" FROM "default"."T" AS "T" WHERE "exists"("T"['array']);
+
+--#[subquery-fn-arg-call]
+SELECT ABS((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
+
+--#[subquery-fn-arg-coalesce]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] >= COALESCE((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u"), 0);
+
+--#[subquery-fn-arg-nullif]
+SELECT NULLIF("t"['b'], (SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
+
+--#[subquery-fn-arg-aggregate]
+SELECT sum((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
