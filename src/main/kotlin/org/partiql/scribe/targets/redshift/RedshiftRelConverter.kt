@@ -14,17 +14,26 @@ import org.partiql.ast.Ast.queryBodySFW
 import org.partiql.ast.Ast.selectItemExpr
 import org.partiql.ast.Ast.selectItemStar
 import org.partiql.ast.Ast.selectList
+import org.partiql.ast.AstNode
 import org.partiql.ast.FromExpr
+import org.partiql.ast.FromJoin
+import org.partiql.ast.FromTableRef
 import org.partiql.ast.FromType
 import org.partiql.ast.Identifier
 import org.partiql.ast.Literal
+import org.partiql.ast.QueryBody
+import org.partiql.ast.SelectList
 import org.partiql.ast.expr.Expr
+import org.partiql.ast.expr.ExprPath
+import org.partiql.ast.expr.ExprQuerySet
+import org.partiql.ast.expr.ExprVarRef
 import org.partiql.plan.JoinType
 import org.partiql.plan.WindowFunctionNode
 import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelDistinct
 import org.partiql.plan.rel.RelFilter
+import org.partiql.plan.rel.RelProject
 import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rel.RelScan
 import org.partiql.plan.rel.RelWindow
@@ -35,6 +44,7 @@ import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.ExprQuerySetFactory
 import org.partiql.scribe.sql.Locals
+import org.partiql.scribe.sql.QueryBodySFWFactory
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.RexConverter
 import org.partiql.scribe.sql.utils.isUnknown
@@ -257,6 +267,108 @@ public open class RedshiftRelConverter(
                     "if a whole-partition value is intended",
             )
         }
+    }
+
+    /**
+     * Redshift rejects a Glue Data Catalog view whose SELECT list holds a subquery over an array of a table's own
+     * `FROM` alias ("could not open relation with OID 0", #281), e.g. the `contains(arr, x)` and `x IN arr` rewrites:
+     *
+     * ```
+     * SELECT CASE WHEN 1 <= (SELECT COUNT(el) FROM "e"."skills" AS el ...) ... FROM "db"."t" AS "e"
+     * ```
+     *
+     * The same subquery passes when the table is read through a derived table, so each such table becomes:
+     *
+     * ```
+     * FROM (SELECT "e"."event_id", "e"."skills" FROM "db"."t" AS "e") AS "e"
+     * ```
+     *
+     * A subquery only in WHERE already passes, so a SELECT list without one is left unchanged.
+     */
+    override fun visitProject(
+        rel: RelProject,
+        ctx: Unit,
+    ): ExprQuerySetFactory {
+        val result = super.visitProject(rel, ctx)
+        val sfw = result.queryBody as? QueryBodySFWFactory ?: return result
+        val select = sfw.select as? SelectList ?: return result
+        val from = sfw.from ?: return result
+        val aliases = mutableSetOf<String>()
+        select.items.forEach { collectArraySubqueryAliases(it, aliases) }
+        if (aliases.isEmpty()) return result
+        sfw.from = from(from.tableRefs.map { readThroughDerivedTable(it, aliases, rel.input) })
+        return result
+    }
+
+    /** Adds the alias of each `FROM <alias>.<path>` in a subquery under [node]. */
+    private fun collectArraySubqueryAliases(
+        node: AstNode,
+        aliases: MutableSet<String>,
+    ) {
+        if (node is ExprQuerySet) {
+            val body = node.body as? QueryBody.SFW
+            body?.from?.tableRefs?.forEach { ref ->
+                val path = (ref as? FromExpr)?.expr as? ExprPath
+                val root = path?.root as? ExprVarRef
+                if (root != null && !root.identifier.hasQualifier()) aliases.add(root.identifier.identifier.text)
+            }
+        }
+        node.children.forEach { collectArraySubqueryAliases(it, aliases) }
+    }
+
+    /** A table `FROM` item whose alias is in [aliases] becomes a derived table that projects the table's columns. */
+    private fun readThroughDerivedTable(
+        ref: FromTableRef,
+        aliases: Set<String>,
+        input: Rel,
+    ): FromTableRef =
+        when (ref) {
+            is FromJoin ->
+                fromJoin(
+                    lhs = readThroughDerivedTable(ref.lhs, aliases, input),
+                    rhs = readThroughDerivedTable(ref.rhs, aliases, input),
+                    joinType = ref.joinType,
+                    condition = ref.condition,
+                )
+            is FromExpr -> {
+                val alias = ref.asAlias
+                val columns = alias?.let { scanColumns(input, it.text) }
+                if (alias == null || alias.text !in aliases || ref.expr !is ExprVarRef || columns.isNullOrEmpty()) {
+                    ref
+                } else {
+                    val tableVar = exprVarRef(identifier(emptyList(), alias), isQualified = false)
+                    val items =
+                        columns.map { name ->
+                            selectItemExpr(exprPath(tableVar, listOf(exprPathStepField(Identifier.Simple.delimited(name)))))
+                        }
+                    val derived =
+                        exprQuerySet(
+                            queryBodySFW(
+                                select = selectList(items),
+                                from = from(listOf(fromExpr(ref.expr, FromType.SCAN(), alias))),
+                            ),
+                        )
+                    fromExpr(derived, FromType.SCAN(), alias)
+                }
+            }
+            else -> ref
+        }
+
+    /**
+     * The column names of the table that [input] scans under [alias], or null when it is not a table with a known
+     * row type.
+     */
+    private fun scanColumns(
+        input: Rel,
+        alias: String,
+    ): List<String>? {
+        if (input is RelScan) {
+            val field = input.type.fields.singleOrNull() ?: return null
+            val row = field.type
+            if (field.name != alias || row.code() != PType.ROW) return null
+            return row.fields.map { column -> column.name }
+        }
+        return input.operands.flatMap { it.toList() }.filterIsInstance<Rel>().firstNotNullOfOrNull { scanColumns(it, alias) }
     }
 
     // Redshift does not support the SQL window clause. So we convert window clauses to inline window specifications.

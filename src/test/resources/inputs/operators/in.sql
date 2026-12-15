@@ -62,3 +62,11 @@ SELECT b, NULL NOT IN << >> AS r FROM T;
 --#[in-17]
 -- A NULL value NOT IN an array column: true for an empty array, otherwise NULL or false
 SELECT b, CAST(NULL AS INT) NOT IN T."array" AS r FROM T;
+
+--#[in-18]
+-- Array membership in the SELECT list reads the table through a derived table (#281); the WHERE clause is kept
+SELECT b, b IN T."array" AS r FROM T WHERE b > 0;
+
+--#[in-19]
+-- Only the FROM item whose array the SELECT list reads becomes a derived table (#281)
+SELECT T.b, T.b IN T."array" AS r, T1.a FROM T, T1;
