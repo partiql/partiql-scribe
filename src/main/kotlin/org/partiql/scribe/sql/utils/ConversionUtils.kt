@@ -10,7 +10,6 @@ import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprCast
 import org.partiql.ast.expr.ExprLit
 import org.partiql.ast.expr.ExprPath
-import org.partiql.ast.expr.ExprQuerySet
 import org.partiql.ast.expr.ExprVarRef
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
@@ -143,21 +142,13 @@ internal fun list(
     start: String? = "(",
     end: String? = ")",
     delimiter: String? = ", ",
-    wrapSubqueries: Boolean = false,
     children: () -> List<AstNode>,
 ): SqlBlock {
     val kids = children()
     val h = SqlBlock.none()
     var t = h
     kids.forEachIndexed { i, child ->
-        // A scalar subquery needs its own parentheses as a function argument (#242). Only argument lists ask for it: in
-        // an array or bag constructor the subquery is a collection, which the parentheses would turn into a scalar.
-        t =
-            if (wrapSubqueries && child is ExprQuerySet) {
-                child.accept(visitor, t concat "(") concat ")"
-            } else {
-                child.accept(visitor, t)
-            }
+        t = child.accept(visitor, t)
         t = if (delimiter != null && (i + 1) < kids.size) t concat delimiter else t
     }
     return SqlBlock.Nest(

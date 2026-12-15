@@ -119,5 +119,13 @@ SELECT NULLIF(COALESCE((SELECT MAX(u.b) FROM T AS u), (SELECT MIN(u.b) FROM T AS
 SELECT COALESCE(EXISTS (SELECT 1 FROM T AS u), false) AS x FROM T AS t;
 
 --#[subquery-in-bag]
--- A subquery in a bag is a collection, so it isn't wrapped like a scalar function argument
+-- The planner coerces a SQL SELECT in a bag element to a scalar subquery, so it keeps its parentheses
 SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u)>>;
+
+--#[subquery-fn-arg-size]
+-- SIZE takes a collection, so its subquery argument isn't a scalar subquery and keeps its SQL
+SELECT SIZE((SELECT u.b FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-in-list]
+-- A scalar subquery as an element of an IN list keeps its parentheses
+SELECT t.b FROM T AS t WHERE t.b IN ((SELECT MAX(u.b) FROM T AS u), 1);

@@ -105,4 +105,10 @@ SELECT NULLIF(COALESCE((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 
 SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-in-bag]
-SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" IN (SELECT "u"."b" FROM "default"."T" AS "u");
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" IN ((SELECT "u"."b" FROM "default"."T" AS "u"));
+
+--#[subquery-fn-arg-size]
+[ScribeException{code=UNSUPPORTED_OPERATION}];
+
+--#[subquery-in-list]
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" IN ((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 1);

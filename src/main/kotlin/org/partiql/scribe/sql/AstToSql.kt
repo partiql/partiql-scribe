@@ -8,10 +8,7 @@ import org.partiql.ast.SelectItem
 import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
-import org.partiql.ast.expr.ExprCoalesce
-import org.partiql.ast.expr.ExprNullIf
 import org.partiql.ast.expr.ExprOperator
-import org.partiql.ast.expr.ExprQuerySet
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
 import org.partiql.ast.sql.SqlDialect
@@ -19,11 +16,11 @@ import org.partiql.scribe.MARKER_EXISTS
 import org.partiql.scribe.MARKER_JSON_ARRAY
 import org.partiql.scribe.MARKER_PARENS
 import org.partiql.scribe.MARKER_TRY_CAST
+import org.partiql.scribe.SCALAR_SUBQUERY_FN
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.utils.concat
-import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.quoteIdentifier
 
 /**
@@ -39,8 +36,8 @@ import org.partiql.scribe.sql.utils.quoteIdentifier
  *  https://github.com/partiql/partiql-lang-kotlin/pull/2011); [identifierDelimiter] and [formatIdentifier] then
  *  become overrides of the upstream hook.
  *
- * TODO: drop [MARKER_PARENS] and the COALESCE and NULLIF overrides once partiql-lang-kotlin's [SqlDialect] prints a
- *  subquery in an argument list with its parentheses (#242).
+ * TODO: drop [MARKER_PARENS] once partiql-lang-kotlin's [SqlDialect] prints a subquery in an argument list (calls,
+ *  aggregates, window functions, COALESCE, NULLIF and row values) with its parentheses (#242).
  */
 public abstract class AstToSql(public val context: ScribeContext) : SqlDialect() {
     private companion object {
@@ -197,36 +194,24 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         return t concat " AS ${formatIdentifier(asAlias)}"
     }
 
-    // COALESCE and NULLIF print their arguments directly, rather than through [MARKER_PARENS], so a subclass that
-    // prints calls without delegating to `super` never sees the marker.
-    override fun visitExprCoalesce(
-        node: ExprCoalesce,
-        tail: SqlBlock,
-    ): SqlBlock = tail concat "COALESCE" concat list(this, wrapSubqueries = true) { node.args }
-
-    override fun visitExprNullIf(
-        node: ExprNullIf,
-        tail: SqlBlock,
-    ): SqlBlock = tail concat "NULLIF" concat list(this, wrapSubqueries = true) { listOf(node.v1, node.v2) }
-
     /**
-     * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A subquery argument
-     * is wrapped in [MARKER_PARENS] first, since the upstream printer writes an argument without the parentheses a
-     * subquery needs (#242). A subclass that prints a call itself must pass `SCRIBE_MARKER_FN_*` calls to `super`.
+     * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A scalar subquery
+     * arrives as a [SCALAR_SUBQUERY_FN] call and prints as `(<subquery>)` (#242). A subclass that prints a call itself
+     * must pass `SCRIBE_MARKER_FN_*` calls to `super`.
      *
-     * Every marker is built with a regular, unqualified name, so a catalog function, whose name is delimited, can't be
-     * read as one.
+     * The other markers are matched by a regular, unqualified name, as every marker is built. That keeps a scalar catalog
+     * function, whose name is delimited, from being read as one, but not an aggregate whose name has the marker prefix.
      */
     override fun visitExprCall(
         node: ExprCall,
         tail: SqlBlock,
     ): SqlBlock {
         val fn = node.function
+        if (fn === SCALAR_SUBQUERY_FN) {
+            return visitExpr(singleArg(node, MARKER_PARENS), tail concat "(") concat ")"
+        }
         val fnName = fn.identifier.getText()
         val isMarker = fn.identifier.isRegular && !fn.hasQualifier() && fnName.startsWith(markerPrefix)
-        if (isMarker && fnName == MARKER_PARENS) {
-            return visitExpr(singleArg(node, fnName), tail concat "(") concat ")"
-        }
         if (isMarker && fnName == MARKER_EXISTS) {
             return visitExpr(singleArg(node, fnName), tail concat "EXISTS (") concat ")"
         }
@@ -237,11 +222,6 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         if (isMarker && fnName == MARKER_TRY_CAST) {
             val cast = node.args.singleOrNull() as? ExprCast ?: internalError("$fnName takes one CAST")
             return visitExprCast(cast, tail concat "TRY_")
-        }
-        // After the markers above, which print their own parentheses around a subquery argument. A subquery argument
-        // of a function is a scalar subquery, so the parentheses keep its meaning.
-        if (node.args.any { it is ExprQuerySet }) {
-            return visitExprCall(ExprCall(fn, node.args.map { parenthesizedIfSubquery(it) }, node.setq), tail)
         }
         if (isMarker) {
             val realName = fnName.removePrefix(markerPrefix)
@@ -256,8 +236,4 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         node: ExprCall,
         fnName: String,
     ): Expr = node.args.singleOrNull() ?: internalError("$fnName takes one argument")
-
-    /** Wraps a subquery in [MARKER_PARENS], which [visitExprCall] renders as `(<subquery>)`. */
-    private fun parenthesizedIfSubquery(arg: Expr): Expr =
-        if (arg is ExprQuerySet) ExprCall(Identifier.regular(MARKER_PARENS), listOf(arg), null) else arg
 }

@@ -1,5 +1,5 @@
 kind: Fixed
-body: "All SQL targets: Fixed a subquery that is an argument of a function, an aggregate, `COALESCE` or `NULLIF` being printed without its parentheses ([#242](https://github.com/partiql/partiql-scribe/issues/242))."
-time: 2026-12-15T23:30:00Z
+body: "All SQL targets: Fixed a scalar subquery that is an argument of a function, an aggregate, `COALESCE` or `NULLIF`, or an element of an `IN` list, being printed without its parentheses ([#242](https://github.com/partiql/partiql-scribe/issues/242))."
+time: 2026-12-15T23:01:46Z
 custom:
   Author: XuechunHHH

@@ -1,5 +1,7 @@
 package org.partiql.scribe
 
+import org.partiql.ast.Identifier
+
 /**
  * Scribe uses a marker function pattern to communicate between the plan-to-AST layer (RelConverter)
  * and the AST-to-SQL text layer (AstToSql).
@@ -37,8 +39,14 @@ internal const val MARKER_TRY_CAST: String = "${SCRIBE_MARKER_FN_PREFIX}TRY_CAST
 internal const val MARKER_JSON_ARRAY: String = "${SCRIBE_MARKER_FN_PREFIX}JSON_ARRAY"
 
 /**
- * Wraps a subquery that is an argument of a function call, `COALESCE` or `NULLIF`, which
- * [org.partiql.scribe.sql.AstToSql] renders as `(<subquery>)`. The upstream printer writes such an argument without
- * its parentheses (#242).
+ * Wraps a scalar subquery, which [org.partiql.scribe.sql.AstToSql] renders as `(<subquery>)`. The upstream printer
+ * writes a subquery in an argument list without the parentheses it needs (#242). Only a scalar subquery
+ * ([org.partiql.plan.rex.RexSubquery]) is wrapped: a collection subquery keeps its SQL, as in `x IN (SELECT ...)`.
  */
 internal const val MARKER_PARENS: String = "${SCRIBE_MARKER_FN_PREFIX}PARENS"
+
+/**
+ * The function of every [MARKER_PARENS] call. [org.partiql.scribe.sql.AstToSql] matches the marker by this instance,
+ * so no function from a catalog can be read as it.
+ */
+internal val SCALAR_SUBQUERY_FN: Identifier = Identifier.regular(MARKER_PARENS)

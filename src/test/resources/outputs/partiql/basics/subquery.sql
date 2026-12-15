@@ -118,4 +118,10 @@ SELECT NULLIF(COALESCE((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u"),
 SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-in-bag]
-SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<SELECT "u"['b'] AS "b" FROM "default"."T" AS "u">>;
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")>>;
+
+--#[subquery-fn-arg-size]
+SELECT "size"(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u") AS "x" FROM "default"."T" AS "t";
+
+--#[subquery-in-list]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN ((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u"), 1);

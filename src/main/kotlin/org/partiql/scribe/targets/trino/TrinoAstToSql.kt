@@ -150,7 +150,7 @@ public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
         ) {
             val start = "("
             t = visitIdentifier(f, t)
-            t = t concat list(this, start, wrapSubqueries = true) { node.args }
+            t = t concat list(this, start) { node.args }
             return t
         }
         return when {

@@ -26,6 +26,7 @@ import org.partiql.ast.Literal
 import org.partiql.ast.SetOpType
 import org.partiql.ast.SetQuantifier
 import org.partiql.ast.expr.Expr
+import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprMap
 import org.partiql.ast.expr.ExprPath
 import org.partiql.plan.Operator
@@ -59,6 +60,7 @@ import org.partiql.plan.rex.RexTable
 import org.partiql.plan.rex.RexVar
 import org.partiql.plan.rex.RexWorkingTable
 import org.partiql.scribe.HIDDEN_FN_PREFIX
+import org.partiql.scribe.SCALAR_SUBQUERY_FN
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.problems.ScribeProblemListener
@@ -1062,7 +1064,9 @@ public open class RexConverter(
         val transform = transform
         checkSubquery(rex.input)
         val relConverter = transform.getRelConverter(locals.outer + listOf(locals))
-        return relConverter.apply(rex.input, ctx).toExprQuerySet()
+        // A scalar subquery is wrapped so it prints with its parentheses in every position, including an argument list
+        // (#242). A collection subquery (visitSelect) is not, as the parentheses would make the target read it as a scalar.
+        return ExprCall(SCALAR_SUBQUERY_FN, listOf(relConverter.apply(rex.input, ctx).toExprQuerySet()), null)
     }
 
     override fun visitSubqueryComp(
