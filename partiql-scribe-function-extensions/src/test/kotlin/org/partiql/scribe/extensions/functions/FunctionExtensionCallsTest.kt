@@ -3,7 +3,6 @@ package org.partiql.scribe.extensions.functions
 import org.junit.jupiter.api.Test
 import org.partiql.ast.Ast.exprLit
 import org.partiql.ast.Ast.exprPath
-import org.partiql.ast.Ast.exprPathStepElement
 import org.partiql.ast.Ast.exprPathStepField
 import org.partiql.ast.Ast.exprVarRef
 import org.partiql.ast.Identifier
@@ -399,88 +398,65 @@ class FunctionExtensionCallsTest {
     }
 
     @Test
-    fun `redshift contains rejects an invalid collection`() {
-        val calls = TestRedshiftCalls(ScribeContext.standard(), routines)
+    fun `redshift contains reads any array with array_contains`() {
+        val context = ScribeContext.standard()
+        val calls = TestRedshiftCalls(context, routines)
         val args =
             args("contains").toMutableList().apply {
                 this[0] = SqlArg(exprVarRef(Identifier.regular("items"), false), PType.array())
             }
 
-        val error = assertFailsWith<ScribeException> { calls.translate("contains", args) }
+        val sql = RedshiftAstToSql(context).transform(calls.translate("contains", args)).sql(SqlLayout.STANDARD)
 
-        assertEquals("UNSUPPORTED_OPERATION", error.error.name())
+        assertEquals("array_contains(items, 'x')", sql)
     }
 
     @Test
-    fun `redshift contains rejects an unnamed path`() {
+    fun `redshift contains keeps field text in the delimited path`() {
+        val context = ScribeContext.standard()
+        val calls = TestRedshiftCalls(context, routines)
+        val args =
+            args("contains").toMutableList().apply {
+                this[0] =
+                    SqlArg(
+                        exprPath(
+                            exprVarRef(Identifier.regular("t"), false),
+                            listOf(exprPathStepField(Identifier.Simple.delimited("e\"); DROP TABLE target--"))),
+                        ),
+                        PType.array(),
+                    )
+            }
+
+        val sql = RedshiftAstToSql(context).transform(calls.translate("contains", args)).sql(SqlLayout.STANDARD)
+
+        assertEquals("array_contains(t.\"e\"\"); DROP TABLE target--\", 'x')", sql)
+    }
+
+    @Test
+    fun `redshift contains of a NULL element is NULL`() {
+        val context = ScribeContext.standard()
+        val calls = TestRedshiftCalls(context, routines)
+        val args =
+            args("contains").toMutableList().apply {
+                this[1] = SqlArg(exprLit(Literal.nul()), PType.string())
+            }
+
+        val sql = RedshiftAstToSql(context).transform(calls.translate("contains", args)).sql(SqlLayout.STANDARD)
+
+        assertEquals("CAST(NULL AS BOOLEAN)", sql)
+    }
+
+    @Test
+    fun `redshift contains rejects a non-literal element`() {
         val calls = TestRedshiftCalls(ScribeContext.standard(), routines)
         val args =
             args("contains").toMutableList().apply {
-                this[0] =
-                    SqlArg(
-                        exprPath(
-                            exprVarRef(Identifier.regular("items"), false),
-                            listOf(exprPathStepElement(exprLit(Literal.intNum(0)))),
-                        ),
-                        PType.array(),
-                    )
+                this[1] = SqlArg(exprVarRef(Identifier.regular("v"), false), PType.string())
             }
 
         val error = assertFailsWith<ScribeException> { calls.translate("contains", args) }
 
         assertEquals("UNSUPPORTED_OPERATION", error.error.name())
-    }
-
-    @Test
-    fun `redshift contains uses a fixed alias`() {
-        val context = ScribeContext.standard()
-        val calls = TestRedshiftCalls(context, routines)
-        val args =
-            args("contains").toMutableList().apply {
-                this[0] =
-                    SqlArg(
-                        exprPath(
-                            exprVarRef(Identifier.regular("t"), false),
-                            listOf(exprPathStepField(Identifier.Simple.delimited("x); DROP TABLE target--"))),
-                        ),
-                        PType.array(),
-                    )
-            }
-
-        val sql = RedshiftAstToSql(context).transform(calls.translate("contains", args)).sql(SqlLayout.STANDARD)
-
-        assertEquals(
-            "1 <= (SELECT COUNT(___partiql_scribe_contains_element___) " +
-                "FROM t.\"x); DROP TABLE target--\" AS ___partiql_scribe_contains_element___ " +
-                "WHERE ___partiql_scribe_contains_element___ IN ('x'))",
-            sql,
-        )
-    }
-
-    @Test
-    fun `redshift contains escapes a double-quote in the field name`() {
-        val context = ScribeContext.standard()
-        val calls = TestRedshiftCalls(context, routines)
-        val args =
-            args("contains").toMutableList().apply {
-                this[0] =
-                    SqlArg(
-                        exprPath(
-                            exprVarRef(Identifier.regular("t"), false),
-                            listOf(exprPathStepField(Identifier.Simple.delimited("e\"),f"))),
-                        ),
-                        PType.array(),
-                    )
-            }
-
-        val sql = RedshiftAstToSql(context).transform(calls.translate("contains", args)).sql(SqlLayout.STANDARD)
-
-        assertEquals(
-            "1 <= (SELECT COUNT(___partiql_scribe_contains_element___) " +
-                "FROM t.\"e\"\"),f\" AS ___partiql_scribe_contains_element___ " +
-                "WHERE ___partiql_scribe_contains_element___ IN ('x'))",
-            sql,
-        )
     }
 
     @Test
@@ -538,10 +514,7 @@ class FunctionExtensionCallsTest {
             mapOf(
                 "date_add" to "DATEADD(DAY, 1, ts)",
                 "utcnow" to "sysdate",
-                "contains" to
-                    "1 <= (SELECT COUNT(___partiql_scribe_contains_element___) " +
-                    "FROM t.items AS ___partiql_scribe_contains_element___ " +
-                    "WHERE ___partiql_scribe_contains_element___ IN ('x'))",
+                "contains" to "array_contains(t.items, 'x')",
                 "hex_to_bigint" to "STRTOL('00C10300', 16)",
                 "to_unixtime" to "CAST(DATE_PART(EPOCH, date_trunc('second', ts)) AS BIGINT)",
                 "pow" to "\"pow\"(2, 3)",

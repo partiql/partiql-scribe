@@ -1,0 +1,5 @@
+kind: Fixed
+body: "Redshift target: `x IN arr` and `contains(arr, x)` now use `array_contains` with no subquery, so a Glue Data Catalog view accepts them in the SELECT list ([#281](https://github.com/partiql/partiql-scribe/issues/281))."
+time: 2026-12-15T22:30:00Z
+custom:
+  Author: XuechunHHH

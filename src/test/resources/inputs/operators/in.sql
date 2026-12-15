@@ -64,26 +64,29 @@ SELECT b, NULL NOT IN << >> AS r FROM T;
 SELECT b, CAST(NULL AS INT) NOT IN T."array" AS r FROM T;
 
 --#[in-18]
--- Array membership in the SELECT list reads the table through a derived table (#281); the WHERE clause is kept
+-- Array membership in the SELECT list has no subquery, so a Glue Data Catalog view accepts it (#281)
 SELECT b, b IN T."array" AS r FROM T WHERE b > 0;
 
 --#[in-19]
--- Only the FROM item whose array the SELECT list reads becomes a derived table (#281)
+-- Array membership in the SELECT list of a join
 SELECT t1.b, t1.b IN t1."array" AS r, t2.a FROM T AS t1, T AS t2;
 
 --#[in-20]
--- A FROM item that is already a subquery keeps its SQL (#281)
+-- Array membership over a FROM subquery
 SELECT x.b IN x."array" AS r FROM (SELECT * FROM T) AS x;
 
 --#[in-21]
--- A table without a known row type keeps its SQL, since its columns can't be listed (#281)
-SELECT (SELECT COUNT(*) FROM T1.b AS e) AS n FROM T1;
-
-
---#[in-23]
--- Each side of a set operation is checked on its own (#281)
+-- Array membership on each side of a set operation
 SELECT b IN T."array" AS r FROM T UNION ALL SELECT b IN T."array" AS r FROM T;
 
---#[in-24]
--- GROUP BY keeps its keys over the derived table (#281)
+--#[in-22]
+-- Array membership with GROUP BY
 SELECT b, COUNT(*) AS n, b IN T."array" AS r FROM T GROUP BY b, T."array";
+
+--#[in-23]
+-- Array membership in ORDER BY
+SELECT b FROM T ORDER BY b IN T."array";
+
+--#[in-24]
+-- Array membership against an array expression that is not a column
+SELECT b IN COALESCE(T."array", T."array") AS r FROM T;

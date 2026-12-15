@@ -1,25 +1,13 @@
 package org.partiql.scribe.extensions.functions
 
-import org.partiql.ast.Ast.exprBag
 import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprCast
-import org.partiql.ast.Ast.exprInCollection
-import org.partiql.ast.Ast.exprOperator
-import org.partiql.ast.Ast.exprQuerySet
 import org.partiql.ast.Ast.exprVarRef
-import org.partiql.ast.Ast.from
-import org.partiql.ast.Ast.fromExpr
-import org.partiql.ast.Ast.queryBodySFW
-import org.partiql.ast.Ast.selectItemExpr
-import org.partiql.ast.Ast.selectList
 import org.partiql.ast.DataType
-import org.partiql.ast.FromType
 import org.partiql.ast.Identifier
 import org.partiql.ast.Literal
 import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprLit
-import org.partiql.ast.expr.ExprPath
-import org.partiql.ast.expr.PathStep
 import org.partiql.plan.RoutineRef
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -77,58 +65,26 @@ public open class RedshiftFunctionExtensionCalls(
             listOf(args[0].expr, intLiteral(16)),
         )
 
+    /**
+     * `contains(<array>, <string>)` -> `array_contains(<array>, <string>)`. Both are NULL for a NULL array, and
+     * neither matches a null element against a string, so a NULL element gives false as in PartiQL. The element must
+     * be a literal: a NULL value is NULL in PartiQL, but `array_contains(<array>, NULL)` is true for an array with a
+     * null element, so a NULL literal gives `CAST(NULL AS BOOLEAN)`. With no subquery, the SQL is valid in any clause,
+     * including the SELECT list of a Glue Data Catalog view (#281).
+     */
     private fun contains(args: SqlArgs): Expr {
-        val path = args.getOrNull(0)?.expr as? ExprPath
         val element = args.getOrNull(1)?.expr as? ExprLit
-        if (args.size != 2 || path == null || element == null) {
+        if (args.size != 2 || element == null) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     ScribeProblem.UNSUPPORTED_OPERATION,
-                    "Redshift `contains` requires an array path and a literal element",
+                    "Redshift `contains` requires a literal element",
                 ),
             )
         }
-        val lastStep = path.steps.lastOrNull()
-        if (lastStep !is PathStep.Field &&
-            (
-                lastStep !is PathStep.Element ||
-                    (lastStep.element as? ExprLit)?.lit?.code() != Literal.STRING
-            )
-        ) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    ScribeProblem.UNSUPPORTED_OPERATION,
-                    "Redshift `contains` requires an array path ending in a named field",
-                ),
-            )
+        if (element.lit.code() == Literal.NULL) {
+            return exprCast(element, DataType.BOOLEAN())
         }
-        // Keep input-controlled field text in the quoted path. Reusing it as this
-        // unquoted alias would allow the field text to become SQL syntax.
-        val variable = exprVarRef(Identifier.regular("___partiql_scribe_contains_element___"), false)
-        val query =
-            exprQuerySet(
-                queryBodySFW(
-                    select =
-                        selectList(
-                            listOf(
-                                selectItemExpr(
-                                    exprCall(Identifier.regular("COUNT"), listOf(variable)),
-                                ),
-                            ),
-                        ),
-                    from =
-                        from(
-                            listOf(
-                                fromExpr(
-                                    path,
-                                    FromType.SCAN(),
-                                    variable.identifier.identifier,
-                                ),
-                            ),
-                        ),
-                    where = exprInCollection(variable, exprBag(listOf(element)), false),
-                ),
-            )
-        return exprOperator("<=", intLiteral(1), query)
+        return exprCall(Identifier.regular("array_contains"), listOf(args[0].expr, element))
     }
 }
