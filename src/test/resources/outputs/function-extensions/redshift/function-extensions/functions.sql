@@ -8,15 +8,15 @@ sysdate;
 
 -- True when the collection holds the value (not run: needs a table)
 --#[contains]
-SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."items" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM "test"."payload" AS "p";
+SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."items" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM (SELECT "p"."items", "p"."e""),f", "p"."e`),f", "p"."dyn" FROM "test"."payload" AS "p") AS "p";
 
 -- A double quote in the field name is doubled in the delimited identifier (not run: needs a table)
 --#[contains-embedded-quote]
-SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."e""),f" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM "test"."payload" AS "p";
+SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."e""),f" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM (SELECT "p"."items", "p"."e""),f", "p"."e`),f", "p"."dyn" FROM "test"."payload" AS "p") AS "p";
 
 -- A backtick in the field name needs no escape in a double-quoted identifier (not run: needs a table)
 --#[contains-embedded-backtick]
-SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."e`),f" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM "test"."payload" AS "p";
+SELECT 1 <= (SELECT COUNT(___partiql_scribe_contains_element___) FROM "p"."e`),f" AS ___partiql_scribe_contains_element___ WHERE ___partiql_scribe_contains_element___ IN ('x')) AS "c" FROM (SELECT "p"."items", "p"."e""),f", "p"."e`),f", "p"."dyn" FROM "test"."payload" AS "p") AS "p";
 
 -- Rejected: SELECT VALUE of a non-struct
 --#[contains-embedded-quote-select-value]

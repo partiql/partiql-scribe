@@ -45,4 +45,10 @@ SELECT NOT (CASE WHEN "T"."b" IN (1) THEN true ELSE CAST(NULL AS BOOLEAN) END) A
 SELECT "T"."b", NOT (false) AS "r" FROM "default"."T" AS "T";
 
 --#[in-17]
-SELECT "T"."b", NOT (CASE WHEN get_array_length("T"."array") = 0 THEN false WHEN CAST(NULL AS INT) IS NULL OR "T"."array" IS NULL THEN NULL WHEN array_contains("T"."array", CAST(NULL AS INT)) THEN true WHEN (SELECT COUNT(1) FROM "T"."array" AS ___partiql_scribe_in_element___ WHERE ___partiql_scribe_in_element___ IS NULL) > 0 THEN NULL ELSE false END) AS "r" FROM "default"."T" AS "T";
+SELECT "T"."b", NOT (CASE WHEN get_array_length("T"."array") = 0 THEN false WHEN CAST(NULL AS INT) IS NULL OR "T"."array" IS NULL THEN NULL WHEN array_contains("T"."array", CAST(NULL AS INT)) THEN true WHEN (SELECT COUNT(1) FROM "T"."array" AS ___partiql_scribe_in_element___ WHERE ___partiql_scribe_in_element___ IS NULL) > 0 THEN NULL ELSE false END) AS "r" FROM (SELECT "T"."a", "T"."b", "T"."c", "T"."d", "T"."x", "T"."array", "T"."z", "T"."v", "T"."timestamp_1", "T"."timestamp_2" FROM "default"."T" AS "T") AS "T";
+
+--#[in-18]
+SELECT "T"."b", CASE WHEN get_array_length("T"."array") = 0 THEN false WHEN "T"."b" IS NULL OR "T"."array" IS NULL THEN NULL WHEN array_contains("T"."array", "T"."b") THEN true WHEN (SELECT COUNT(1) FROM "T"."array" AS ___partiql_scribe_in_element___ WHERE ___partiql_scribe_in_element___ IS NULL) > 0 THEN NULL ELSE false END AS "r" FROM (SELECT "T"."a", "T"."b", "T"."c", "T"."d", "T"."x", "T"."array", "T"."z", "T"."v", "T"."timestamp_1", "T"."timestamp_2" FROM "default"."T" AS "T") AS "T" WHERE "T"."b" > 0;
+
+--#[in-19]
+SELECT "T"."b", CASE WHEN get_array_length("T"."array") = 0 THEN false WHEN "T"."b" IS NULL OR "T"."array" IS NULL THEN NULL WHEN array_contains("T"."array", "T"."b") THEN true WHEN (SELECT COUNT(1) FROM "T"."array" AS ___partiql_scribe_in_element___ WHERE ___partiql_scribe_in_element___ IS NULL) > 0 THEN NULL ELSE false END AS "r", "T1".a FROM (SELECT "T"."a", "T"."b", "T"."c", "T"."d", "T"."x", "T"."array", "T"."z", "T"."v", "T"."timestamp_1", "T"."timestamp_2" FROM "default"."T" AS "T") AS "T" INNER JOIN "default"."T1" AS "T1" ON true;
