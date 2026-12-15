@@ -24,9 +24,11 @@ import org.partiql.ast.Literal
 import org.partiql.ast.QueryBody
 import org.partiql.ast.SelectList
 import org.partiql.ast.expr.Expr
+import org.partiql.ast.expr.ExprLit
 import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.ExprQuerySet
 import org.partiql.ast.expr.ExprVarRef
+import org.partiql.ast.expr.PathStep
 import org.partiql.plan.JoinType
 import org.partiql.plan.WindowFunctionNode
 import org.partiql.plan.rel.Rel
@@ -124,8 +126,10 @@ public open class RedshiftRelConverter(
     /**
      * Returns true if this relation, or a relation it contains (excluding subqueries), matches [predicate].
      */
-    private fun Rel.contains(predicate: (Rel) -> Boolean): Boolean =
-        predicate(this) || operands.flatMap { it.toList() }.filterIsInstance<Rel>().any { it.contains(predicate) }
+    private fun Rel.contains(predicate: (Rel) -> Boolean): Boolean = predicate(this) || childRels().any { it.contains(predicate) }
+
+    /** The relations among this relation's operands (excluding subqueries). */
+    private fun Rel.childRels(): List<Rel> = operands.flatMap { it.toList() }.filterIsInstance<Rel>()
 
     override fun visitCorrelate(
         rel: RelCorrelate,
@@ -271,19 +275,23 @@ public open class RedshiftRelConverter(
 
     /**
      * Redshift rejects a Glue Data Catalog view whose SELECT list holds a subquery over an array of a table's own
-     * `FROM` alias ("could not open relation with OID 0", #281), e.g. the `contains(arr, x)` and `x IN arr` rewrites:
+     * `FROM` alias ("could not open relation with OID 0", #281). The `contains(arr, x)` and `x IN arr` rewrites both
+     * emit one:
      *
      * ```
      * SELECT CASE WHEN 1 <= (SELECT COUNT(el) FROM "e"."skills" AS el ...) ... FROM "db"."t" AS "e"
      * ```
      *
-     * The same subquery passes when the table is read through a derived table, so each such table becomes:
+     * The same subquery passes when the table is read through a derived table, so each such table becomes one that
+     * projects the columns the query reads from it, or every column when the query uses the whole row:
      *
      * ```
      * FROM (SELECT "e"."event_id", "e"."skills" FROM "db"."t" AS "e") AS "e"
      * ```
      *
-     * A subquery only in WHERE already passes, so a SELECT list without one is left unchanged.
+     * The check looks at the converted SELECT list, because the subquery only exists once a call such as `contains`
+     * is rewritten to SQL. A subquery only in WHERE already passes, so such a query is left unchanged. A table without
+     * a known row type is also left unchanged, as its columns can't be listed.
      */
     override fun visitProject(
         rel: RelProject,
@@ -293,52 +301,52 @@ public open class RedshiftRelConverter(
         val sfw = result.queryBody as? QueryBodySFWFactory ?: return result
         val select = sfw.select as? SelectList ?: return result
         val from = sfw.from ?: return result
-        val aliases = mutableSetOf<String>()
-        select.items.forEach { collectArraySubqueryAliases(it, aliases) }
+        val aliases = select.items.flatMapTo(mutableSetOf()) { arraySubqueryAliases(it) }
         if (aliases.isEmpty()) return result
-        sfw.from = from(from.tableRefs.map { readThroughDerivedTable(it, aliases, rel.input) })
+        val query = result.toExprQuerySet()
+        sfw.from = from(from.tableRefs.map { readThroughDerivedTable(it, aliases, rel.input, query) })
         return result
     }
 
-    /** Adds the alias of each `FROM <alias>.<path>` in a subquery under [node]. */
-    private fun collectArraySubqueryAliases(
-        node: AstNode,
-        aliases: MutableSet<String>,
-    ) {
-        if (node is ExprQuerySet) {
-            val body = node.body as? QueryBody.SFW
-            body?.from?.tableRefs?.forEach { ref ->
-                val path = (ref as? FromExpr)?.expr as? ExprPath
-                val root = path?.root as? ExprVarRef
-                if (root != null && !root.identifier.hasQualifier()) aliases.add(root.identifier.identifier.text)
-            }
-        }
-        node.children.forEach { collectArraySubqueryAliases(it, aliases) }
+    /** The alias of each `FROM <alias>.<path>` in a subquery under [node]. */
+    private fun arraySubqueryAliases(node: AstNode): Set<String> {
+        val own =
+            (node as? ExprQuerySet)?.let { query ->
+                (query.body as? QueryBody.SFW)?.from?.tableRefs?.mapNotNull { ref ->
+                    val root = ((ref as? FromExpr)?.expr as? ExprPath)?.root as? ExprVarRef
+                    root?.takeIf { !it.identifier.hasQualifier() }?.identifier?.identifier?.text
+                }
+            } ?: emptyList()
+        return own.toSet() + node.children.flatMap { arraySubqueryAliases(it) }
     }
 
-    /** A table `FROM` item whose alias is in [aliases] becomes a derived table that projects the table's columns. */
+    /**
+     * A table `FROM` item whose alias is in [aliases] becomes a derived table that projects the columns [query] reads
+     * from it.
+     */
     private fun readThroughDerivedTable(
         ref: FromTableRef,
         aliases: Set<String>,
         input: Rel,
+        query: AstNode,
     ): FromTableRef =
         when (ref) {
             is FromJoin ->
                 fromJoin(
-                    lhs = readThroughDerivedTable(ref.lhs, aliases, input),
-                    rhs = readThroughDerivedTable(ref.rhs, aliases, input),
+                    lhs = readThroughDerivedTable(ref.lhs, aliases, input, query),
+                    rhs = readThroughDerivedTable(ref.rhs, aliases, input, query),
                     joinType = ref.joinType,
                     condition = ref.condition,
                 )
             is FromExpr -> {
-                val alias = ref.asAlias
+                val alias = ref.asAlias?.takeIf { it.text in aliases && ref.expr is ExprVarRef }
                 val columns = alias?.let { scanColumns(input, it.text) }
-                if (alias == null || alias.text !in aliases || ref.expr !is ExprVarRef || columns.isNullOrEmpty()) {
+                if (alias == null || columns.isNullOrEmpty()) {
                     ref
                 } else {
                     val tableVar = exprVarRef(identifier(emptyList(), alias), isQualified = false)
                     val items =
-                        columns.map { name ->
+                        readColumns(query, alias.text, columns).map { name ->
                             selectItemExpr(exprPath(tableVar, listOf(exprPathStepField(Identifier.Simple.delimited(name)))))
                         }
                     val derived =
@@ -355,6 +363,47 @@ public open class RedshiftRelConverter(
         }
 
     /**
+     * The [columns] that [query] reads as `<alias>.<column>`, in table order. It is every column when [query] uses
+     * `<alias>` in another way, e.g. as a whole row, or reads a field that isn't one of [columns].
+     */
+    private fun readColumns(
+        query: AstNode,
+        alias: String,
+        columns: List<String>,
+    ): List<String> {
+        val read = mutableSetOf<String>()
+        var wholeRow = false
+
+        fun AstNode.isAlias(): Boolean = this is ExprVarRef && !identifier.hasQualifier() && identifier.identifier.text == alias
+
+        fun visit(node: AstNode) {
+            if (node is ExprPath && node.root.isAlias()) {
+                // A column is a field step, or an element step with a string key, which prints as `"e"."c"`.
+                val column =
+                    when (val first = node.steps.firstOrNull()) {
+                        is PathStep.Field -> first.field.text
+                        is PathStep.Element ->
+                            (first.element as? ExprLit)?.lit?.takeIf { it.code() == Literal.STRING }?.stringValue()
+                        else -> null
+                    }
+                if (column != null) read.add(column) else wholeRow = true
+                node.steps.forEach { visit(it) }
+                return
+            }
+            if (node.isAlias()) {
+                wholeRow = true
+                return
+            }
+            node.children.forEach { visit(it) }
+        }
+        visit(query)
+        val known = columns.map { it.lowercase() }.toSet()
+        if (wholeRow || read.any { it.lowercase() !in known }) return columns
+        val readLower = read.map { it.lowercase() }.toSet()
+        return columns.filter { it.lowercase() in readLower }
+    }
+
+    /**
      * The column names of the table that [input] scans under [alias], or null when it is not a table with a known
      * row type.
      */
@@ -368,7 +417,7 @@ public open class RedshiftRelConverter(
             if (field.name != alias || row.code() != PType.ROW) return null
             return row.fields.map { column -> column.name }
         }
-        return input.operands.flatMap { it.toList() }.filterIsInstance<Rel>().firstNotNullOfOrNull { scanColumns(it, alias) }
+        return input.childRels().firstNotNullOfOrNull { scanColumns(it, alias) }
     }
 
     // Redshift does not support the SQL window clause. So we convert window clauses to inline window specifications.

@@ -288,6 +288,23 @@ An operator over a string reads the first member with a repeated key, as PartiQL
 * A path doesn't unwrap an array for a member step or wrap a non-array for an index step, as lax mode does.
 The exception is a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result, which reads the wrapped item.
 
+[#array-membership-select-list]
+== Array membership in the SELECT list
+
+`contains(arr, x)` and `x IN arr` read the array with a correlated subquery over the table's `FROM` alias. Redshift rejects such a subquery in the SELECT list when the SQL is a Glue Data Catalog view ("could not open relation with OID 0", #281). So when a SELECT list holds one, Scribe reads that table through a derived table that projects the columns the query reads from it:
+
+[source,sql]
+----
+SELECT "e"."event_id", CASE WHEN 1 <= (SELECT COUNT(el) FROM "e"."skills" AS el WHERE el IN ('x')) THEN 'Y' ELSE 'N' END
+FROM (SELECT "e"."event_id", "e"."skills" FROM "db"."t" AS "e") AS "e"
+----
+
+* The query returns the same rows. Plain queries get the same SQL as views.
+* A query that uses the alias as a whole row projects every column of the table.
+* A subquery only in `WHERE` is left unchanged, as Redshift accepts it there.
+* A table without a known row type is left unchanged, as its columns can't be listed, so such a view still fails validation.
+* Validation of a view over a nested Spectrum column also depends on the validating user's `spectrum_nested_as_super` setting (#281).
+
 [#recursive-ctes]
 == Recursive common table expressions
 

@@ -1,5 +1,5 @@
 kind: Fixed
-body: "Redshift target: `contains(arr, x)` and `x IN arr` in the SELECT list now read the table through a derived table, which Glue Data Catalog view validation accepts ([#281](https://github.com/partiql/partiql-scribe/issues/281))."
+body: "Redshift target: Fixed `contains(arr, x)` and `x IN arr` in the SELECT list failing Glue Data Catalog view validation with \"could not open relation with OID 0\" ([#281](https://github.com/partiql/partiql-scribe/issues/281))."
 time: 2026-12-15T22:30:00Z
 custom:
   Author: XuechunHHH
