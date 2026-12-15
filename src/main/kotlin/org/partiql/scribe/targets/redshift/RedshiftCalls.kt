@@ -12,17 +12,10 @@ import org.partiql.ast.Ast.exprOperator
 import org.partiql.ast.Ast.exprOr
 import org.partiql.ast.Ast.exprPath
 import org.partiql.ast.Ast.exprPathStepElement
-import org.partiql.ast.Ast.exprQuerySet
 import org.partiql.ast.Ast.exprRowValue
 import org.partiql.ast.Ast.exprVarRef
-import org.partiql.ast.Ast.from
-import org.partiql.ast.Ast.fromExpr
-import org.partiql.ast.Ast.queryBodySFW
-import org.partiql.ast.Ast.selectItemExpr
-import org.partiql.ast.Ast.selectList
 import org.partiql.ast.DataType
 import org.partiql.ast.DatetimeField
-import org.partiql.ast.FromType
 import org.partiql.ast.Identifier
 import org.partiql.ast.Literal
 import org.partiql.ast.expr.Expr
@@ -411,7 +404,8 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
      *
      * Redshift's `IN` only accepts a value list or subquery on the right, so membership against a runtime array
      * value (e.g. a SUPER array column) must use the `array_contains` function instead. Literal in-lists and
-     * subqueries keep the base `IN` rendering via [super].
+     * subqueries keep the base `IN` rendering via [super]. The result is a `CASE` that gives PartiQL's three-valued
+     * result with no subquery, so it is valid in any clause, including the SELECT list of a Glue Data Catalog view.
      *
      * https://docs.aws.amazon.com/redshift/latest/dg/r_array_contains.html
      */
@@ -434,27 +428,15 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
             ),
         )
         val contains = exprCall(Identifier.regular("array_contains"), listOf(collection, value))
-        // Redshift only unnests a SUPER array navigated from a table alias, so other array expressions can't be
-        // checked for NULL elements and keep the plain `array_contains`.
-        if (collection !is ExprPath) {
-            return contains
-        }
-        val element = exprVarRef(Identifier.regular("___partiql_scribe_in_element___"), false)
-        val nullElements =
-            exprQuerySet(
-                queryBodySFW(
-                    select = selectList(listOf(selectItemExpr(exprCall(Identifier.regular("COUNT"), listOf(exprLit(Literal.intNum(1L))))))),
-                    from = from(listOf(fromExpr(collection, FromType.SCAN(), element.identifier.identifier))),
-                    where = exprNullPredicate(element, false),
-                ),
-            )
+        // `array_contains(<array>, NULL)` is true when the array holds a null element. It replaces a subquery over the
+        // array's elements, which Redshift rejects in the SELECT list of a Glue Data Catalog view (#281).
+        val hasNullElement = exprCall(Identifier.regular("array_contains"), listOf(collection, exprLit(Literal.nul())))
         // Same order as PartiQL's `FnInCollection`: an empty array is false even for a NULL value; a NULL value or
         // array is NULL; then a match is true. The NULL check must come before `array_contains`, which matches a NULL
         // value against a JSON-null element (`array_contains([1, null], NULL)` is true on Redshift).
         val empty =
             exprOperator("=", exprCall(Identifier.regular("get_array_length"), listOf(collection)), exprLit(Literal.intNum(0L)))
         val nullOperand = exprOr(exprNullPredicate(value, false), exprNullPredicate(collection, false))
-        val hasNullElement = exprOperator(">", nullElements, exprLit(Literal.intNum(0L)))
         return exprCase(
             null,
             listOf(
