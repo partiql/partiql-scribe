@@ -91,3 +91,18 @@ SELECT NULLIF(`t`.`b`, (SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`)
 
 --#[subquery-fn-arg-aggregate]
 SELECT `sum`((SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`)) AS `x` FROM `default`.`T` AS `t`;
+
+--#[subquery-fn-arg-date-add]
+SELECT `t`.`timestamp_1` + `make_interval`(0, 0, 0, (SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`), 0, 0, 0) AS `x` FROM `default`.`T` AS `t`;
+
+--#[subquery-fn-arg-date-diff]
+SELECT `date_diff`(`t`.`timestamp_1`, (SELECT `max`(`u`.`timestamp_1`) AS `_1` FROM `default`.`T` AS `u`)) AS `x` FROM `default`.`T` AS `t`;
+
+--#[subquery-fn-arg-nested]
+SELECT NULLIF(COALESCE((SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`), (SELECT `min`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`)), `ABS`((SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`))) AS `x` FROM `default`.`T` AS `t`;
+
+--#[subquery-fn-arg-exists]
+SELECT COALESCE(EXISTS (SELECT 1 AS `_1` FROM `default`.`T` AS `u`), false) AS `x` FROM `default`.`T` AS `t`;
+
+--#[subquery-in-bag]
+SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` IN (SELECT `u`.`b` AS `b` FROM `default`.`T` AS `u`);

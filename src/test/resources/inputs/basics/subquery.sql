@@ -104,3 +104,20 @@ SELECT NULLIF(t.b, (SELECT MAX(u.b) FROM T AS u)) AS x FROM T AS t;
 
 --#[subquery-fn-arg-aggregate]
 SELECT SUM((SELECT MAX(u.b) FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-fn-arg-date-add]
+SELECT DATE_ADD(DAY, (SELECT MAX(u.b) FROM T AS u), t.timestamp_1) AS x FROM T AS t;
+
+--#[subquery-fn-arg-date-diff]
+SELECT DATE_DIFF(DAY, (SELECT MAX(u.timestamp_1) FROM T AS u), t.timestamp_1) AS x FROM T AS t;
+
+--#[subquery-fn-arg-nested]
+SELECT NULLIF(COALESCE((SELECT MAX(u.b) FROM T AS u), (SELECT MIN(u.b) FROM T AS u)), ABS((SELECT MAX(u.b) FROM T AS u))) AS x FROM T AS t;
+
+--#[subquery-fn-arg-exists]
+-- EXISTS keeps a single pair of parentheses as a function argument
+SELECT COALESCE(EXISTS (SELECT 1 FROM T AS u), false) AS x FROM T AS t;
+
+--#[subquery-in-bag]
+-- A subquery in a bag is a collection, so it isn't wrapped like a scalar function argument
+SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u)>>;

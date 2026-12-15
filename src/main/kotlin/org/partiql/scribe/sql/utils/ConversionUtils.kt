@@ -143,15 +143,17 @@ internal fun list(
     start: String? = "(",
     end: String? = ")",
     delimiter: String? = ", ",
+    wrapSubqueries: Boolean = false,
     children: () -> List<AstNode>,
 ): SqlBlock {
     val kids = children()
     val h = SqlBlock.none()
     var t = h
     kids.forEachIndexed { i, child ->
-        // A subquery needs its own parentheses as an element of a list, e.g. a function argument (#242).
+        // A scalar subquery needs its own parentheses as a function argument (#242). Only argument lists ask for it: in
+        // an array or bag constructor the subquery is a collection, which the parentheses would turn into a scalar.
         t =
-            if (child is ExprQuerySet) {
+            if (wrapSubqueries && child is ExprQuerySet) {
                 child.accept(visitor, t concat "(") concat ")"
             } else {
                 child.accept(visitor, t)
