@@ -26,6 +26,7 @@ import org.partiql.ast.sql.sql
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeStringLiteral
 import org.partiql.scribe.sql.utils.list
@@ -50,6 +51,12 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
      * Spark has no notion of case sensitivity, so every identifier, regular or delimited, is rendered delimited.
      */
     override fun formatIdentifier(node: Identifier.Simple): String = quoted(node.text)
+
+    /**
+     * Spark names a variable or a path of field steps after its last part and anything else after its text. Every
+     * identifier prints delimited. See `docs/targets/spark.adoc`.
+     */
+    override val columnNaming: ColumnNaming = ColumnNaming()
 
     /**
      * Spark reads `\` as an escape in string literals (by default,

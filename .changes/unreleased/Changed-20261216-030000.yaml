@@ -1,0 +1,5 @@
+kind: Changed
+body: "Redshift, Trino, Spark and DuckDB: A SELECT item drops its `AS` alias only when the engine gives the column the same name without it, which roughly halves the SQL for a wide `SELECT *`; see the target docs, section SELECT item aliases ([#71](https://github.com/partiql/partiql-scribe/issues/71))."
+time: 2026-12-16T03:00:00Z
+custom:
+  Author: XuechunHHH

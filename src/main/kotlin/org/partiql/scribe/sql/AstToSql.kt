@@ -23,8 +23,10 @@ import org.partiql.scribe.MARKER_TRY_CAST
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.quoteIdentifier
+import org.partiql.scribe.sql.utils.unaliasedColumnName
 
 /**
  * Base class for AST to SQL translators.
@@ -154,8 +156,21 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     ): SqlBlock {
         val asAlias = node.asAlias ?: return super.visitSelectItemExpr(node, tail)
         val t = super.visitSelectItemExpr(SelectItem.Expr(node.expr, null), tail)
-        return t concat " AS ${formatIdentifier(asAlias)}"
+        // The alias is redundant when the engine gives the column the same name without it.
+        val naming = columnNaming
+        if (naming != null && node.expr.unaliasedColumnName(naming) == asAlias.text) return t
+        return t concat " AS ${formatSelectAlias(asAlias)}"
     }
+
+    /**
+     * How the target engine names a SELECT item that has no `AS` alias, or null to keep every alias. A SELECT item
+     * whose alias equals that name prints without the alias, which keeps the output short for a wide `SELECT *`.
+     * Wrong flags change output column names, so set only what has been checked on the engine.
+     */
+    internal open val columnNaming: ColumnNaming? = null
+
+    /** Returns the SQL text for a SELECT item's `AS` alias. */
+    internal open fun formatSelectAlias(alias: Identifier.Simple): String = formatIdentifier(alias)
 
     override fun visitFromExpr(
         node: FromExpr,

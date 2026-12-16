@@ -4,15 +4,15 @@
 
 --#[struct-00]
 -- Select a simple struct column
-SELECT "T"."col_struct_simple" AS "col_struct_simple" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_simple" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-01]
 -- Select a nested struct column
-SELECT "T"."col_struct_nested" AS "col_struct_nested" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_nested" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-02]
 -- Select struct alongside scalar columns
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple" AS "col_struct_simple", "T"."col_struct_nested" AS "col_struct_nested" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple", "T"."col_struct_nested" FROM "default"."T_ALL_TYPES" AS "T";
 
 -- ----------------------------------------
 --  Path navigation — simple struct
@@ -20,11 +20,11 @@ SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."co
 
 --#[struct-03]
 -- Access multiple fields of a simple struct
-SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_simple"."level1_col_string" AS "level1_col_string" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_simple"."level1_col_int", "T"."col_struct_simple"."level1_col_string" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-04]
 -- Access all fields of a simple struct
-SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_simple"."level1_col_double" AS "level1_col_double", "T"."col_struct_simple"."level1_col_string" AS "level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" AS "level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_simple"."level1_col_int", "T"."col_struct_simple"."level1_col_double", "T"."col_struct_simple"."level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
 
 -- ----------------------------------------
 --  Path navigation — nested struct
@@ -32,11 +32,11 @@ SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_st
 
 --#[struct-05]
 -- Access multiple fields within the nested struct
-SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-06]
 -- Mix top-level and nested field access
-SELECT "T"."col_struct_nested"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_double" AS "level2_col_double" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_nested"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_double" FROM "default"."T_ALL_TYPES" AS "T";
 
 -- ----------------------------------------
 --  Struct wildcard (dot-star)
@@ -44,19 +44,19 @@ SELECT "T"."col_struct_nested"."level1_col_int" AS "level1_col_int", "T"."col_st
 
 --#[struct-07]
 -- Wildcard on simple struct
-SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_simple"."level1_col_double" AS "level1_col_double", "T"."col_struct_simple"."level1_col_string" AS "level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" AS "level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_simple"."level1_col_int", "T"."col_struct_simple"."level1_col_double", "T"."col_struct_simple"."level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-08]
 -- Wildcard on nested struct
-SELECT "T"."col_struct_nested"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_double" AS "level1_col_double", "T"."col_struct_nested"."level1_col_string" AS "level1_col_string", "T"."col_struct_nested"."level1_col_timestamp" AS "level1_col_timestamp", "T"."col_struct_nested"."level1_col_struct" AS "level1_col_struct" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_nested"."level1_col_int", "T"."col_struct_nested"."level1_col_double", "T"."col_struct_nested"."level1_col_string", "T"."col_struct_nested"."level1_col_timestamp", "T"."col_struct_nested"."level1_col_struct" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-09]
 -- Wildcard on inner nested struct
-SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_double" AS "level2_col_double", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string", "T"."col_struct_nested"."level1_col_struct"."level2_col_timestamp" AS "level2_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_double", "T"."col_struct_nested"."level1_col_struct"."level2_col_string", "T"."col_struct_nested"."level1_col_struct"."level2_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[struct-10]
 -- Wildcard with other columns
-SELECT "T"."col_int32" AS "col_int32", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_simple"."level1_col_double" AS "level1_col_double", "T"."col_struct_simple"."level1_col_string" AS "level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" AS "level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_int32", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_simple"."level1_col_double", "T"."col_struct_simple"."level1_col_string", "T"."col_struct_simple"."level1_col_timestamp" FROM "default"."T_ALL_TYPES" AS "T";
 
 -- ----------------------------------------
 --  Struct construction in SELECT
@@ -80,23 +80,23 @@ SELECT CAST(ROW(CAST(ROW("T"."col_struct_nested"."level1_col_struct"."level2_col
 
 --#[struct-14]
 -- WHERE on a simple struct field
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" > 10;
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" > 10;
 
 --#[struct-15]
 -- WHERE on a nested struct field
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_nested"."level1_col_struct"."level2_col_string" = 'hello';
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_nested"."level1_col_struct"."level2_col_string" = 'hello';
 
 --#[struct-16]
 -- WHERE with multiple struct field conditions
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE ("T"."col_struct_simple"."level1_col_int" > 0) AND ("T"."col_struct_nested"."level1_col_double" < 100.0);
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE ("T"."col_struct_simple"."level1_col_int" > 0) AND ("T"."col_struct_nested"."level1_col_double" < 100.0);
 
 --#[struct-17]
 -- IS NULL check on struct field
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_string" IS NULL;
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_string" IS NULL;
 
 --#[struct-18]
 -- IS NOT NULL check on nested struct field
-SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" AS "level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_nested"."level1_col_struct"."level2_col_timestamp" IS NOT NULL;
+SELECT "T"."col_int32", "T"."col_string", "T"."col_struct_simple"."level1_col_int", "T"."col_struct_nested"."level1_col_struct"."level2_col_string" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_nested"."level1_col_struct"."level2_col_timestamp" IS NOT NULL;
 
 -- ----------------------------------------
 --  Aliasing struct fields
@@ -112,11 +112,11 @@ SELECT "T"."col_struct_simple"."level1_col_int" AS "s_int", "T"."col_struct_nest
 
 --#[struct-20]
 -- ORDER BY a struct field
-SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T"."col_string" AS "col_string" FROM "default"."T_ALL_TYPES" AS "T" ORDER BY "T"."col_struct_simple"."level1_col_int" ASC NULLS LAST;
+SELECT "T"."col_struct_simple"."level1_col_int", "T"."col_string" FROM "default"."T_ALL_TYPES" AS "T" ORDER BY "T"."col_struct_simple"."level1_col_int" ASC NULLS LAST;
 
 --#[struct-21]
 -- GROUP BY a struct field
-SELECT "T"."col_struct_simple"."level1_col_string" AS "level1_col_string", count(1) AS "cnt" FROM "default"."T_ALL_TYPES" AS "T" GROUP BY "T"."col_struct_simple"."level1_col_string";
+SELECT "T"."col_struct_simple"."level1_col_string", count(1) AS "cnt" FROM "default"."T_ALL_TYPES" AS "T" GROUP BY "T"."col_struct_simple"."level1_col_string";
 
 -- ----------------------------------------
 --  Struct with JOIN
@@ -124,11 +124,11 @@ SELECT "T"."col_struct_simple"."level1_col_string" AS "level1_col_string", count
 
 --#[struct-22]
 -- Join on struct fields
-SELECT "t1"."col_struct_simple"."level1_col_int" AS "level1_col_int", "T2"."col_struct_nested"."level1_col_string" AS "level1_col_string" FROM "default"."T_ALL_TYPES" AS "t1" INNER JOIN "default"."T_ALL_TYPES" AS "T2" ON "t1"."col_struct_simple"."level1_col_int" = "T2"."col_struct_nested"."level1_col_int";
+SELECT "t1"."col_struct_simple"."level1_col_int", "T2"."col_struct_nested"."level1_col_string" FROM "default"."T_ALL_TYPES" AS "t1" INNER JOIN "default"."T_ALL_TYPES" AS "T2" ON "t1"."col_struct_simple"."level1_col_int" = "T2"."col_struct_nested"."level1_col_int";
 
 --#[struct-23]
 -- Left join with nested struct field in condition
-SELECT "t1"."col_struct_simple" AS "col_struct_simple", "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int" FROM "default"."T_ALL_TYPES" AS "t1" LEFT JOIN "default"."T_ALL_TYPES" AS "T2" ON "t1"."col_struct_simple"."level1_col_string" = "T2"."col_struct_nested"."level1_col_struct"."level2_col_string";
+SELECT "t1"."col_struct_simple", "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" FROM "default"."T_ALL_TYPES" AS "t1" LEFT JOIN "default"."T_ALL_TYPES" AS "T2" ON "t1"."col_struct_simple"."level1_col_string" = "T2"."col_struct_nested"."level1_col_struct"."level2_col_string";
 
 -- ----------------------------------------
 --  Struct in subquery
@@ -136,11 +136,11 @@ SELECT "t1"."col_struct_simple" AS "col_struct_simple", "T2"."col_struct_nested"
 
 --#[struct-24]
 -- Subquery selecting struct fields
-SELECT "T"."col_struct_simple"."level1_col_int" AS "level1_col_int" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" > (SELECT "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int" FROM "default"."T_ALL_TYPES" AS "T2" WHERE "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" = 1);
+SELECT "T"."col_struct_simple"."level1_col_int" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" > (SELECT "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" FROM "default"."T_ALL_TYPES" AS "T2" WHERE "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" = 1);
 
 --#[struct-25]
 -- Struct field in IN subquery
-SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" IN (SELECT "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" AS "level2_col_int" FROM "default"."T_ALL_TYPES" AS "T2");
+SELECT "T"."col_struct_nested"."level1_col_struct"."level2_col_int" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_struct_simple"."level1_col_int" IN (SELECT "T2"."col_struct_nested"."level1_col_struct"."level2_col_int" FROM "default"."T_ALL_TYPES" AS "T2");
 
 -- ----------------------------------------
 --  Struct construction with real values

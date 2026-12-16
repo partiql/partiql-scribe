@@ -25,12 +25,19 @@ import org.partiql.ast.sql.sql
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import java.math.BigDecimal
 
 public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
+    /**
+     * Trino names a variable or a path of field steps after its last part and generates `_colN` for anything else.
+     * A regular identifier prints unquoted, so a mixed-case one keeps its alias. See `docs/targets/trino.adoc`.
+     */
+    override val columnNaming: ColumnNaming = ColumnNaming(foldsRegular = true)
+
     override val jsonArrayType: String = "ARRAY(JSON)"
 
     private val listener = context.getProblemListener()

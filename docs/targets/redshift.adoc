@@ -344,3 +344,8 @@ A subquery that returns a collection in one of these positions is an `UNSUPPORTE
 `IN (SELECT ...)` and `EXISTS (SELECT ...)` aren't affected, since SQL reads their subquery as a set of rows.
 
 An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.
+
+[#select-item-aliases]
+== SELECT item aliases
+
+A SELECT item prints its `AS` alias only when Redshift would give the column a different name without it, which keeps a wide `SELECT *` short. Redshift names a variable, or a path of field steps on a variable, after its last part, so `+"T"."a" AS "a"+` prints as `+"T"."a"+`. It also keeps that name through a `CAST`, for a field after a subscript (`+"t"."a"[0]."x"+`) and for a key into a `SUPER` object. Every other item keeps its alias. Redshift folds a regular (unquoted) name to lower case, and a delimited one too unless `enable_case_sensitive_identifier` is on, so a mixed-case regular name keeps its alias, and the alias is always delimited. Checked on Redshift Serverless with `enable_case_sensitive_identifier` off and on.

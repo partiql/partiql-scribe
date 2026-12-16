@@ -14,7 +14,7 @@ SELECT "t""1`2"."a""b" AS "a""b" FROM "default"."T_QUOTED_FIELDS" AS "t""1`2";
 SELECT "t"."e""),f" AS "e""),f" FROM "default"."T_QUOTED_FIELDS" AS "t";
 
 --#[quoted-identifiers-05]
-SELECT "t"."s""t"."u""v" AS "u""v", "t"."s""t"."w`x" AS "w`x" FROM "default"."T_QUOTED_FIELDS" AS "t";
+SELECT "t"."s""t"."u""v", "t"."s""t"."w`x" FROM "default"."T_QUOTED_FIELDS" AS "t";
 
 --#[quoted-identifiers-06]
 SELECT "t"."a""b" AS "k""1`2" FROM "default"."T_QUOTED_FIELDS" AS "t" GROUP BY "t"."a""b";
