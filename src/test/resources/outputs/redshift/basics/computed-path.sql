@@ -96,3 +96,7 @@ SELECT "t1"."b" FROM "default"."T" AS "t1" LEFT JOIN (SELECT "t2".*, SPLIT_TO_AR
 -- ERROR: The value reads an unnested element, whose FROM item reads another item's array.
 --#[computed-path-29]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];
+
+-- ERROR: ORDER BY over a set operation has no FROM item of its own to read the value through.
+--#[computed-path-30]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION}];

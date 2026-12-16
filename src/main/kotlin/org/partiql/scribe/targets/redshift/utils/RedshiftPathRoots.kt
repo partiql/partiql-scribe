@@ -57,7 +57,8 @@ private const val ROOT_COLUMN_PREFIX = "__scribe_value_"
  * - one that reads more than one `FROM` item, or a variable of an outer query;
  * - one that holds an aggregate, a window function or a subquery;
  * - one whose `FROM` item unnests another item's array, has an `AT` alias or isn't a scan;
- * - one outside an aggregate in a query block that aggregates without GROUP BY.
+ * - one outside an aggregate in a query block that aggregates without GROUP BY;
+ * - one in ORDER BY over a set operation, which has no `FROM` item of its own.
  *
  * A path on a column or an alias is unchanged.
  */
@@ -72,7 +73,15 @@ internal class RedshiftPathRoots(
      * a clause is added to the block, as a clause added later (ORDER BY) is checked again.
      */
     fun apply(query: ExprQuerySetFactory) {
-        val sfw = query.queryBody as? QueryBodySFWFactory ?: return
+        val sfw = query.queryBody as? QueryBodySFWFactory
+        if (sfw == null) {
+            // ORDER BY over a set operation has no FROM item of its own to read a value through.
+            val orderBy = query.orderBy ?: return
+            val found = mutableListOf<Occurrence>()
+            collectInnermost(orderBy, null, found)
+            if (found.isNotEmpty()) unsupported(message("in ORDER BY over a set operation"))
+            return
+        }
         while (true) {
             val occurrences = computedPaths(sfw, query.orderBy)
             if (occurrences.isEmpty()) return

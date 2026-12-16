@@ -53,7 +53,7 @@ SELECT upper(split(c, '|')[0]) AS v FROM T;
 --#[computed-path-14]
 SELECT x.v FROM (SELECT split(c, '|')[0] AS v FROM T) AS x;
 
--- A negative index finds no element; it is an error on every SQL target.
+-- A negative index finds no element: an error on Redshift, Trino and DuckDB, and NULL from Spark's get.
 --#[computed-path-15]
 SELECT split(c, '|')[-1] AS v FROM T;
 
@@ -109,3 +109,7 @@ SELECT split((SELECT MAX(t2.c) FROM T AS t2), '|')[0] AS v FROM T;
 --#[computed-path-29]
 SELECT [n.field_x][0] AS v FROM EXCLUDE_T_NESTED_LIST AS e, e.a AS n;
 
+
+-- ORDER BY over a set operation has no FROM item of its own, so Redshift can't read the value through a derived table.
+--#[computed-path-30]
+SELECT c FROM T UNION SELECT c FROM T ORDER BY split(c, '|')[0];

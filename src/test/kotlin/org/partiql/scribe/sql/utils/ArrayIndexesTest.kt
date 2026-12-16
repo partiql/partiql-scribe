@@ -27,6 +27,7 @@ class ArrayIndexesTest {
     @Test
     fun integerLiteral() {
         assertEquals(0L, index(Datum.integer(0)))
+        assertEquals(2L, index(Datum.tinyint(2.toByte())))
         assertEquals(3L, index(Datum.smallint(3)))
         assertEquals(Long.MAX_VALUE, index(Datum.bigint(Long.MAX_VALUE)))
         assertEquals(1L, index(Datum.integer(1), oneBased = true))
