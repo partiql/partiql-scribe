@@ -138,6 +138,22 @@ SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT VALUE u.b FROM T AS u)>>;
 -- A set operation element stays a collection, so the SQL targets reject it
 SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u)>>;
 
+--#[subquery-coalesce-union]
+-- A set operation argument of COALESCE stays a collection, so the SQL targets reject it
+SELECT COALESCE((SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u), 0) AS x FROM T AS t;
+
+--#[subquery-coalesce-select-value]
+SELECT COALESCE((SELECT VALUE u.b FROM T AS u), 0) AS x FROM T AS t;
+
+--#[subquery-nullif-union]
+SELECT NULLIF(t.b, (SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-nullif-select-value]
+SELECT NULLIF(t.b, (SELECT VALUE u.b FROM T AS u)) AS x FROM T AS t;
+
+--#[subquery-case-select-value]
+SELECT CASE WHEN t.b > 0 THEN (SELECT VALUE u.b FROM T AS u) ELSE 0 END AS x FROM T AS t;
+
 --#[subquery-fn-arg-size]
 -- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
 -- scalar subquery, so the SQL targets reject it; PartiQL keeps it.

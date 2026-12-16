@@ -1,5 +1,5 @@
 kind: Changed
-body: "All SQL targets: A subquery that returns a collection as a function argument or a bag or array element, such as `SIZE((SELECT ...))`, is now an error, since SQL reads it as a scalar subquery ([#242](https://github.com/partiql/partiql-scribe/issues/242))."
+body: "All SQL targets: A subquery that returns a collection in a scalar position, such as `SIZE((SELECT ...))`, is now an error, since SQL reads it as a scalar subquery; see the target docs, section Subqueries as arguments ([#242](https://github.com/partiql/partiql-scribe/issues/242))."
 time: 2026-12-16T01:58:36Z
 custom:
   Author: XuechunHHH

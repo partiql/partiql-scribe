@@ -237,7 +237,7 @@ public open class RexConverter(
         rex: RexArray,
         ctx: Unit,
     ): Expr {
-        rejectCollectionSubqueryElement("an array", rex.values)
+        rejectCollectionSubquery("an element of an array", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprArray(values)
     }
@@ -246,7 +246,7 @@ public open class RexConverter(
         rex: RexBag,
         ctx: Unit,
     ): Expr {
-        rejectCollectionSubqueryElement("a bag", rex.values)
+        rejectCollectionSubquery("an element of a bag", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprBag(values)
     }
@@ -312,26 +312,23 @@ public open class RexConverter(
         function: String,
         args: List<Rex>,
     ) {
-        if (collectionSubqueryArguments) return
         val name = function.removePrefix(HIDDEN_FN_PREFIX)
         if (name in COLLECTION_SUBQUERY_CALLS) return
-        if (args.any(::isCollectionSubquery)) {
-            unsupported("A subquery that returns a collection as an argument of ${name.uppercase()} is not supported")
-        }
+        rejectCollectionSubquery("an argument of ${name.uppercase()}", args)
     }
 
     /**
-     * The planner makes a bag or array element a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set
-     * operation element stays a collection ([RexSelect]). It prints as `<<(SELECT ...)>>` or `[(SELECT ...)]`, which a
-     * SQL target reads as a scalar subquery, and a one-element `IN` list as `x = (SELECT ...)`, so it's an error unless
-     * [collectionSubqueryArguments] is set.
+     * The planner makes a subquery in a scalar position (a bag or array element, a `CASE`, `CAST`, `COALESCE` or `NULLIF`
+     * operand, or a struct or map value) a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set operation
+     * stays a collection ([RexSelect]). It prints as `(SELECT ...)`, which a SQL target reads as a scalar subquery, so
+     * it's an error there unless [collectionSubqueryArguments] is set. [where] names the position in the message.
      */
-    private fun rejectCollectionSubqueryElement(
-        constructor: String,
+    internal fun rejectCollectionSubquery(
+        where: String,
         values: Collection<Rex>,
     ) {
         if (collectionSubqueryArguments || values.none(::isCollectionSubquery)) return
-        unsupported("A subquery that returns a collection as an element of $constructor is not supported")
+        unsupported("A subquery that returns a collection as $where is not supported")
     }
 
     /** A subquery that returns a collection, other than a reference to a recursive WITH list element. */
@@ -369,6 +366,7 @@ public open class RexConverter(
         rex: RexCase,
         ctx: Unit,
     ): Expr {
+        rejectCaseCollectionSubquery(rex)
         val matchExpr = rex.match?.let { visitRex(it, ctx) }
         val default = rex.default?.let { visitRex(it, ctx) }
         val branches =
@@ -378,6 +376,11 @@ public open class RexConverter(
                 exprCaseBranch(condition, result)
             }
         return exprCase(matchExpr, branches, default)
+    }
+
+    internal fun rejectCaseCollectionSubquery(rex: RexCase) {
+        val operands = listOfNotNull(rex.match, rex.default) + rex.branches.flatMap { listOf(it.condition, it.result) }
+        rejectCollectionSubquery("a CASE operand", operands)
     }
 
     internal fun PType.unspecifiedLength(): Boolean = metas[UNSPECIFIED_LENGTH] == true
@@ -659,6 +662,8 @@ public open class RexConverter(
                     )
             }
         }
+        // A cast to DYNAMIC or BAG returns its operand above, so only a printed CAST is a scalar position.
+        rejectCollectionSubquery("a CAST operand", listOf(rex.operand))
         return exprCast(
             value = value,
             asType = targetType,
@@ -669,6 +674,7 @@ public open class RexConverter(
         rex: RexCoalesce,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("an argument of COALESCE", rex.args)
         val args = rex.args.map { visitRex(it, ctx) }
         return exprCoalesce(args)
     }
@@ -914,6 +920,7 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         rejectJsonNullIf(rex)
+        rejectCollectionSubquery("an argument of NULLIF", listOf(rex.v1, rex.v2))
         val v1 = visitRex(rex.v1, ctx)
         val v2 = visitRex(rex.v2, ctx)
         return exprNullIf(v1, v2)
@@ -1075,6 +1082,7 @@ public open class RexConverter(
         rex: RexStruct,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("a struct field value", rex.fields.map { it.value })
         val fields =
             rex.fields.map {
                 exprStructField(
@@ -1090,6 +1098,7 @@ public open class RexConverter(
         rex: RexMap,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("a map value", rex.entries.map { it.value })
         val entries =
             rex.entries.map {
                 ExprMap.Entry(

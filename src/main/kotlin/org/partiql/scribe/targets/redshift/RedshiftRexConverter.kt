@@ -74,6 +74,7 @@ public open class RedshiftRexConverter(
         ctx: Unit,
     ): Expr {
         rejectJsonNullIf(rex)
+        rejectCollectionSubquery("an argument of NULLIF", listOf(rex.v1, rex.v2))
         val v1 = normalizeArgument(rex.v1)
         val v2 = normalizeArgument(rex.v2)
         return exprNullIf(v1, v2)
@@ -83,6 +84,7 @@ public open class RedshiftRexConverter(
         rex: RexCase,
         ctx: Unit,
     ): Expr {
+        rejectCaseCollectionSubquery(rex)
         val matchExpr = rex.match?.let { normalizeArgument(it) }
         val default = rex.default?.let { normalizeArgument(it) }
         val branches =

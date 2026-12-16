@@ -119,6 +119,21 @@ SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` = (SELECT `u`.`b` 
 --#[subquery-in-bag-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of a bag is not supported"}];
 
+--#[subquery-coalesce-union]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of COALESCE is not supported"}];
+
+--#[subquery-coalesce-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of COALESCE is not supported"}];
+
+--#[subquery-nullif-union]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of NULLIF is not supported"}];
+
+--#[subquery-nullif-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of NULLIF is not supported"}];
+
+--#[subquery-case-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as a CASE operand is not supported"}];
+
 --#[subquery-fn-arg-size]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 
