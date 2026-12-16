@@ -171,6 +171,10 @@ SELECT t.b FROM T AS t WHERE t.b IN [(SELECT VALUE u.b FROM T AS u)];
 --#[subquery-struct-select-value]
 SELECT {'k': (SELECT VALUE u.b FROM T AS u)} AS x FROM T AS t;
 
+-- A collection subquery as the root of a path. ORDER BY makes the collection a list, which an index can address
+--#[subquery-path-index-root-select-value]
+SELECT (SELECT VALUE u."array" FROM T AS u ORDER BY u.a)[0] AS x FROM T AS t;
+
 --#[subquery-fn-arg-size]
 -- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
 -- scalar subquery, so the SQL targets reject it; PartiQL keeps it.

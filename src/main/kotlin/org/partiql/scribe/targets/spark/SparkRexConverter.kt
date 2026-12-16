@@ -70,7 +70,7 @@ public open class SparkRexConverter(
         }
         val key = rex.key
         if (key is RexLit && key.type.pType.code() == PType.STRING && !key.datum.isUnknown()) {
-            val prev = visitRex(rex.operand, ctx)
+            val prev = visitPathRoot(rex.operand, ctx)
             val step = exprPathStepField(Identifier.Simple.regular(key.datum.string))
             return if (prev is ExprPath) {
                 exprPath(prev.root, prev.steps + step)

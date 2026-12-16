@@ -162,6 +162,11 @@ SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] = (SELECT VALUE 
 --#[subquery-struct-select-value]
 SELECT {'k': (SELECT VALUE "u"['b'] FROM "default"."T" AS "u")} AS "x" FROM "default"."T" AS "t";
 
+--#[subquery-path-index-root-select-value]
+SELECT (SELECT VALUE "u"['array'] FROM "default"."T" AS "u" ORDER BY "u"['a'] ASC NULLS LAST)[0] AS "x" FROM "default"."T" AS "t";
+
+
+
 --#[subquery-fn-arg-size]
 SELECT "size"((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
 

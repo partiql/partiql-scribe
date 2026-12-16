@@ -180,11 +180,22 @@ public class Locals(
 private val TRANSPARENT_CASTS = setOf(PType.DYNAMIC, PType.BAG)
 
 /** The comparison functions by name, without [HIDDEN_FN_PREFIX], and the operator a user writes for each. */
-private val OPERATOR_SYMBOLS =
+private val COMPARISON_SYMBOLS =
     mapOf("eq" to "=", "ne" to "<>", "lt" to "<", "lte" to "<=", "gt" to ">", "gte" to ">=", "between" to "BETWEEN")
 
+/**
+ * The operator functions by name, without [HIDDEN_FN_PREFIX], and the operator a user writes for each. The names follow
+ * the planner's binary and unary operator functions.
+ */
+private val OPERATOR_SYMBOLS =
+    COMPARISON_SYMBOLS +
+        mapOf(
+            "plus" to "+", "minus" to "-", "times" to "*", "divide" to "/", "concat" to "||", "bitwise_and" to "&",
+            "neg" to "-", "pos" to "+",
+        )
+
 /** The comparison functions and operators, by name without [HIDDEN_FN_PREFIX]. */
-private val COMPARISONS = setOf("eq", "ne", "lt", "lte", "gt", "gte", "between", "in_collection", "sql_in_collection")
+private val COMPARISONS = COMPARISON_SYMBOLS.keys + setOf("in_collection", "sql_in_collection")
 
 private const val UNSPECIFIED_LENGTH = "UNSPECIFIED_LENGTH"
 private const val UNSPECIFIED_PRECISION = "UNSPECIFIED_PRECISION"
@@ -329,10 +340,11 @@ public open class RexConverter(
     }
 
     /**
-     * The planner makes a subquery in a scalar position (an operator operand, a bag or array element, a `CASE`, `CAST`,
-     * `COALESCE` or `NULLIF` operand, or a struct or map value) a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set operation
-     * stays a collection ([RexSelect]). It prints as `(SELECT ...)`, which a SQL target reads as a scalar subquery, so
-     * it's an error there unless [collectionSubqueryArguments] is set. [where] names the position in the message.
+     * The planner makes a subquery in a scalar position (an operator operand, a bag or array element, a `CASE`,
+     * `CAST`, `COALESCE` or `NULLIF` operand, a struct or map value, or a path root) a scalar subquery only for a SQL
+     * `SELECT`; a `SELECT VALUE` or set operation stays a collection ([RexSelect]). It prints as `(SELECT ...)`, which
+     * a SQL target reads as a scalar subquery, so it's an error there unless [collectionSubqueryArguments] is set.
+     * [where] names the position in the message.
      */
     internal fun rejectCollectionSubquery(
         where: String,
@@ -344,7 +356,8 @@ public open class RexConverter(
 
     /**
      * A subquery that returns a collection, other than a reference to a recursive WITH list element. A cast to DYNAMIC
-     * or BAG, such as the one the planner puts around a comparison operand, prints as its operand, so it's looked through.
+     * or BAG, such as the one the planner puts around a comparison operand, prints as its operand, so it's looked
+     * through.
      */
     private fun isCollectionSubquery(rex: Rex): Boolean =
         when (rex) {
@@ -669,9 +682,7 @@ public open class RexConverter(
         val targetType = rex.target.toDataType()
         if (targetType == null) {
             when (rex.target.code()) {
-                // Dynamic type
-                PType.DYNAMIC -> return value
-                PType.BAG -> return value
+                in TRANSPARENT_CASTS -> return value
                 else ->
                     listener.reportAndThrow(
                         ScribeProblem.simpleError(
@@ -945,11 +956,23 @@ public open class RexConverter(
         return exprNullIf(v1, v2)
     }
 
+    /**
+     * Converts the root of a path. SQL reads a parenthesized subquery there as a scalar subquery, so a root that is a
+     * collection subquery is rejected like any other scalar position.
+     */
+    internal fun visitPathRoot(
+        operand: Rex,
+        ctx: Unit,
+    ): Expr {
+        rejectCollectionSubquery("the root of a path", listOf(operand))
+        return visitRex(operand, ctx)
+    }
+
     override fun visitPathIndex(
         rex: RexPathIndex,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepElement(visitRex(rex.index, ctx))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)
@@ -962,7 +985,7 @@ public open class RexConverter(
         rex: RexPathKey,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepElement(visitRex(rex.key, ctx))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)
@@ -975,7 +998,7 @@ public open class RexConverter(
         rex: RexPathSymbol,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepField(regular(rex.symbol))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)

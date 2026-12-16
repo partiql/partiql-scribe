@@ -113,42 +113,61 @@ SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` <> (SELECT `u`.`b`
 --#[subquery-in-array]
 SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` = (SELECT `u`.`b` AS `b` FROM `default`.`T` AS `u`);
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-bag-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of a bag is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-bag-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of a bag is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-coalesce-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of COALESCE is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-coalesce-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of COALESCE is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-nullif-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of NULLIF is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-nullif-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of NULLIF is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-case-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as a CASE operand is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-left-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the left operand of IN is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-left-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the left operand of IN is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-eq-union]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an operand of = is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-array-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of an array is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-struct-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as a struct field value is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
+--#[subquery-path-index-root-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the root of a path is not supported"}];
+
+
+
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-fn-arg-size]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 

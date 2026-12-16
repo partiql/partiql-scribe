@@ -63,7 +63,7 @@ public open class DuckDBRexConverter(
         // For non-MAP (ROW/struct/other): convert bracket to dot notation
         val key = rex.key
         if (key is RexLit && key.type.pType.code() == PType.STRING && !key.datum.isUnknown()) {
-            val prev = visitRex(rex.operand, ctx)
+            val prev = visitPathRoot(rex.operand, ctx)
             val fieldName = key.datum.string
             val step = exprPathStepField(Identifier.Simple.delimited(fieldName))
             return if (prev is ExprPath) {
