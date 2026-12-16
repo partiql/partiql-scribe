@@ -204,6 +204,8 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
         return t
     }
 
+    override val bagPrintsAsList: Boolean = true
+
     override fun visitExprBag(
         node: ExprBag,
         tail: SqlBlock,

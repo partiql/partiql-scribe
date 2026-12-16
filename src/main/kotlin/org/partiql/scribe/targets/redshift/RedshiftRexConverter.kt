@@ -54,6 +54,7 @@ public open class RedshiftRexConverter(
         hiddenJsonCall(rex)?.let { return it }
         rejectJsonComparison(rex)
         val fn = rex.function
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -63,6 +64,7 @@ public open class RedshiftRexConverter(
         ctx: Unit,
     ): Expr {
         val fn = rex.functions.first()
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -72,6 +74,7 @@ public open class RedshiftRexConverter(
         ctx: Unit,
     ): Expr {
         rejectJsonNullIf(rex)
+        rejectCollectionSubquery("an argument of NULLIF", listOf(rex.v1, rex.v2))
         val v1 = normalizeArgument(rex.v1)
         val v2 = normalizeArgument(rex.v2)
         return exprNullIf(v1, v2)
@@ -81,6 +84,7 @@ public open class RedshiftRexConverter(
         rex: RexCase,
         ctx: Unit,
     ): Expr {
+        rejectCaseCollectionSubquery(rex)
         val matchExpr = rex.match?.let { normalizeArgument(it) }
         val default = rex.default?.let { normalizeArgument(it) }
         val branches =

@@ -5,12 +5,18 @@ import org.partiql.ast.GroupBy
 import org.partiql.ast.Identifier
 import org.partiql.ast.Let
 import org.partiql.ast.SelectItem
+import org.partiql.ast.expr.Expr
+import org.partiql.ast.expr.ExprBag
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
+import org.partiql.ast.expr.ExprInCollection
 import org.partiql.ast.expr.ExprOperator
+import org.partiql.ast.expr.ExprQuerySet
+import org.partiql.ast.expr.ExprRowValue
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
 import org.partiql.ast.sql.SqlDialect
+import org.partiql.ast.sql.SqlPrecedence
 import org.partiql.scribe.MARKER_EXISTS
 import org.partiql.scribe.MARKER_JSON_ARRAY
 import org.partiql.scribe.MARKER_TRY_CAST
@@ -49,11 +55,16 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
      * Inspect the rendered operand rather than its AST type, since paths and predicates can also start with a sign.
      * Reuse its blocks so target-specific rendering and the selected layout are preserved.
      */
+    @Suppress("DEPRECATION") // SqlPrecedence is experimental.
     override fun visitExprOperator(
         node: ExprOperator,
         tail: SqlBlock,
     ): SqlBlock {
-        if (node.lhs != null || (node.symbol != "+" && node.symbol != "-")) {
+        // A non-primary operand is wrapped by the base dialect's precedence rules, so only a primary operand, whose
+        // rendered text could still start with a sign, needs the check below.
+        if (node.lhs != null || (node.symbol != "+" && node.symbol != "-") ||
+            SqlPrecedence.of(node.rhs) < SqlPrecedence.PRIMARY
+        ) {
             return super.visitExprOperator(node, tail)
         }
         val operand = SqlBlock.none()
@@ -189,25 +200,59 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     }
 
     /**
-     * Strip the marker prefix from function calls so the rendered SQL uses the real function name.
+     * Whether this target prints a bag as a parenthesized list, `(a, b)`, as the SQL targets that have no bag type do.
+     */
+    internal open val bagPrintsAsList: Boolean = false
+
+    /**
+     * `x IN ((SELECT ...))`, a list with one scalar subquery, reads as `x IN (SELECT ...)` in most SQL grammars (and in
+     * PartiQL), a set of rows rather than one value. `x IN (e)` means `x = e`, so a one-element row value, or a bag on a
+     * target that prints it as a list ([bagPrintsAsList]), prints as `x = (SELECT ...)` (`<>` for `NOT IN`). A
+     * collection subquery can't reach here on the SQL targets: [RexConverter] rejects one as a bag or array element. On
+     * PartiQL, `x = (SELECT VALUE ...)` compares `x` with the collection, as the one-element `IN` does.
+     */
+    override fun visitExprInCollection(
+        node: ExprInCollection,
+        tail: SqlBlock,
+    ): SqlBlock {
+        val only =
+            when (val rhs = node.rhs) {
+                is ExprRowValue -> if (rhs.isExplicit) null else rhs.values.singleOrNull()
+                is ExprBag -> if (bagPrintsAsList) rhs.values.singleOrNull() else null
+                else -> null
+            }
+        if (only is ExprQuerySet) {
+            return visitExprOperator(ExprOperator(if (node.isNot) "<>" else "=", node.lhs, only), tail)
+        }
+        return super.visitExprInCollection(node, tail)
+    }
+
+    /**
+     * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A subclass that
+     * prints a call itself must pass `SCRIBE_MARKER_FN_*` calls to `super`.
+     *
+     * Markers are matched by a regular, unqualified name, as every marker is built. That keeps a scalar catalog
+     * function, whose name is delimited, from being read as one, but not an aggregate whose name has the marker prefix.
      */
     override fun visitExprCall(
         node: ExprCall,
         tail: SqlBlock,
     ): SqlBlock {
-        val fnName = node.function.identifier.getText()
-        if (fnName == MARKER_EXISTS) {
-            return visitExpr(node.args[0], tail concat "EXISTS (") concat ")"
+        val fn = node.function
+        val fnName = fn.identifier.getText()
+        val isMarker = fn.identifier.isRegular && !fn.hasQualifier() && fnName.startsWith(markerPrefix)
+        if (isMarker && fnName == MARKER_EXISTS) {
+            return visitExpr(singleArg(node, fnName), tail concat "EXISTS (") concat ")"
         }
-        if (fnName == MARKER_JSON_ARRAY) {
+        if (isMarker && fnName == MARKER_JSON_ARRAY) {
             val type = jsonArrayType ?: internalError("$fnName has no array of JSON type for this target")
-            return visitExpr(node.args[0], tail concat "CAST(") concat " AS $type)"
+            return visitExpr(singleArg(node, fnName), tail concat "CAST(") concat " AS $type)"
         }
-        if (fnName == MARKER_TRY_CAST) {
+        if (isMarker && fnName == MARKER_TRY_CAST) {
             val cast = node.args.singleOrNull() as? ExprCast ?: internalError("$fnName takes one CAST")
             return visitExprCast(cast, tail concat "TRY_")
         }
-        if (fnName.startsWith(markerPrefix)) {
+        if (isMarker) {
             val realName = fnName.removePrefix(markerPrefix)
             val newFn = Identifier.regular(realName)
             val rewritten = ExprCall(newFn, node.args, node.setq)
@@ -215,4 +260,9 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         }
         return super.visitExprCall(node, tail)
     }
+
+    private fun singleArg(
+        node: ExprCall,
+        fnName: String,
+    ): Expr = node.args.singleOrNull() ?: internalError("$fnName takes one argument")
 }

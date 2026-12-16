@@ -176,8 +176,26 @@ public class Locals(
     }
 }
 
+/** The cast targets [RexConverter.visitCast] prints as the operand itself. */
+private val TRANSPARENT_CASTS = setOf(PType.DYNAMIC, PType.BAG)
+
+/** The comparison functions by name, without [HIDDEN_FN_PREFIX], and the operator a user writes for each. */
+private val COMPARISON_SYMBOLS =
+    mapOf("eq" to "=", "ne" to "<>", "lt" to "<", "lte" to "<=", "gt" to ">", "gte" to ">=", "between" to "BETWEEN")
+
+/**
+ * The operator functions by name, without [HIDDEN_FN_PREFIX], and the operator a user writes for each. The names follow
+ * the planner's binary and unary operator functions.
+ */
+private val OPERATOR_SYMBOLS =
+    COMPARISON_SYMBOLS +
+        mapOf(
+            "plus" to "+", "minus" to "-", "times" to "*", "divide" to "/", "concat" to "||", "bitwise_and" to "&",
+            "neg" to "-", "pos" to "+",
+        )
+
 /** The comparison functions and operators, by name without [HIDDEN_FN_PREFIX]. */
-private val COMPARISONS = setOf("eq", "ne", "lt", "lte", "gt", "gte", "between", "in_collection", "sql_in_collection")
+private val COMPARISONS = COMPARISON_SYMBOLS.keys + setOf("in_collection", "sql_in_collection")
 
 private const val UNSPECIFIED_LENGTH = "UNSPECIFIED_LENGTH"
 private const val UNSPECIFIED_PRECISION = "UNSPECIFIED_PRECISION"
@@ -234,6 +252,7 @@ public open class RexConverter(
         rex: RexArray,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("an element of an array", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprArray(values)
     }
@@ -242,6 +261,7 @@ public open class RexConverter(
         rex: RexBag,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("an element of a bag", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprBag(values)
     }
@@ -253,6 +273,7 @@ public open class RexConverter(
         hiddenJsonCall(rex)?.let { return it }
         rejectJsonComparison(rex)
         val fn = rex.function
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -289,6 +310,63 @@ public open class RexConverter(
         }
     }
 
+    /**
+     * Whether the target reads a parenthesized subquery argument, `f((SELECT ...))`, as a collection. SQL reads it as a
+     * scalar subquery (one row, one column), so the default is false. A target whose language keeps it a collection,
+     * like PartiQL, sets this to true; an external target can opt in the same way.
+     */
+    protected open val collectionSubqueryArguments: Boolean = false
+
+    /**
+     * A subquery that returns a collection (a [RexSelect], such as the argument of `SIZE` or a `COLL_*` aggregate) as
+     * the argument of a call prints as `f((SELECT ...))`. SQL reads that as a scalar subquery, which would change what
+     * the call computes, so it's an error unless [collectionSubqueryArguments] is set. The right side of `IN` and the
+     * argument of `EXISTS` are the exceptions, which SQL reads as a set; the left side of `IN` is a scalar position.
+     * Every call, dispatch and aggregate conversion runs this check. The planner rejects a subquery in a window
+     * function argument, so aggregate window functions don't need it.
+     */
+    internal fun rejectCollectionSubqueryArgument(
+        function: String,
+        args: List<Rex>,
+    ) {
+        val name = function.removePrefix(HIDDEN_FN_PREFIX)
+        when (name) {
+            "in_collection", "sql_in_collection" -> rejectCollectionSubquery("the left operand of IN", args.take(1))
+            "exists" -> {}
+            else -> {
+                val position = OPERATOR_SYMBOLS[name]?.let { "an operand of $it" } ?: "an argument of ${name.uppercase()}"
+                rejectCollectionSubquery(position, args)
+            }
+        }
+    }
+
+    /**
+     * The planner makes a subquery in a scalar position (an operator operand, a bag or array element, a `CASE`,
+     * `CAST`, `COALESCE` or `NULLIF` operand, a struct or map value, or a path root) a scalar subquery only for a SQL
+     * `SELECT`; a `SELECT VALUE` or set operation stays a collection ([RexSelect]). It prints as `(SELECT ...)`, which
+     * a SQL target reads as a scalar subquery, so it's an error there unless [collectionSubqueryArguments] is set.
+     * [where] names the position in the message.
+     */
+    internal fun rejectCollectionSubquery(
+        where: String,
+        values: Collection<Rex>,
+    ) {
+        if (collectionSubqueryArguments || values.none(::isCollectionSubquery)) return
+        unsupported("A subquery that returns a collection as $where is not supported")
+    }
+
+    /**
+     * A subquery that returns a collection, other than a reference to a recursive WITH list element. A cast to DYNAMIC
+     * or BAG, such as the one the planner puts around a comparison operand, prints as its operand, so it's looked
+     * through.
+     */
+    private fun isCollectionSubquery(rex: Rex): Boolean =
+        when (rex) {
+            is RexSelect -> rex.input !is RelRecursiveUnion
+            is RexCast -> rex.target.code() in TRANSPARENT_CASTS && isCollectionSubquery(rex.operand)
+            else -> false
+        }
+
     /** How many SQL/JSON operators enclose the one being converted. */
     private var jsonNesting = 0
 
@@ -321,6 +399,7 @@ public open class RexConverter(
         rex: RexCase,
         ctx: Unit,
     ): Expr {
+        rejectCaseCollectionSubquery(rex)
         val matchExpr = rex.match?.let { visitRex(it, ctx) }
         val default = rex.default?.let { visitRex(it, ctx) }
         val branches =
@@ -330,6 +409,11 @@ public open class RexConverter(
                 exprCaseBranch(condition, result)
             }
         return exprCase(matchExpr, branches, default)
+    }
+
+    internal fun rejectCaseCollectionSubquery(rex: RexCase) {
+        val operands = listOfNotNull(rex.match, rex.default) + rex.branches.flatMap { listOf(it.condition, it.result) }
+        rejectCollectionSubquery("a CASE operand", operands)
     }
 
     internal fun PType.unspecifiedLength(): Boolean = metas[UNSPECIFIED_LENGTH] == true
@@ -599,9 +683,7 @@ public open class RexConverter(
         val targetType = rex.target.toDataType()
         if (targetType == null) {
             when (rex.target.code()) {
-                // Dynamic type
-                PType.DYNAMIC -> return value
-                PType.BAG -> return value
+                in TRANSPARENT_CASTS -> return value
                 else ->
                     listener.reportAndThrow(
                         ScribeProblem.simpleError(
@@ -611,6 +693,8 @@ public open class RexConverter(
                     )
             }
         }
+        // A cast to DYNAMIC or BAG returns its operand above, so only a printed CAST is a scalar position.
+        rejectCollectionSubquery("a CAST operand", listOf(rex.operand))
         return exprCast(
             value = value,
             asType = targetType,
@@ -621,6 +705,7 @@ public open class RexConverter(
         rex: RexCoalesce,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("an argument of COALESCE", rex.args)
         val args = rex.args.map { visitRex(it, ctx) }
         return exprCoalesce(args)
     }
@@ -630,6 +715,7 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         val fn = rex.functions.first()
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -865,16 +951,29 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         rejectJsonNullIf(rex)
+        rejectCollectionSubquery("an argument of NULLIF", listOf(rex.v1, rex.v2))
         val v1 = visitRex(rex.v1, ctx)
         val v2 = visitRex(rex.v2, ctx)
         return exprNullIf(v1, v2)
+    }
+
+    /**
+     * Converts the root of a path. SQL reads a parenthesized subquery there as a scalar subquery, so a root that is a
+     * collection subquery is rejected like any other scalar position.
+     */
+    internal fun visitPathRoot(
+        operand: Rex,
+        ctx: Unit,
+    ): Expr {
+        rejectCollectionSubquery("the root of a path", listOf(operand))
+        return visitRex(operand, ctx)
     }
 
     override fun visitPathIndex(
         rex: RexPathIndex,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepElement(visitRex(rex.index, ctx))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)
@@ -887,7 +986,7 @@ public open class RexConverter(
         rex: RexPathKey,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepElement(visitRex(rex.key, ctx))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)
@@ -900,7 +999,7 @@ public open class RexConverter(
         rex: RexPathSymbol,
         ctx: Unit,
     ): Expr {
-        val prev = visitRex(rex.operand, ctx)
+        val prev = visitPathRoot(rex.operand, ctx)
         val step = exprPathStepField(regular(rex.symbol))
         return if (prev is ExprPath) {
             exprPath(prev.root, prev.steps + step)
@@ -1026,6 +1125,7 @@ public open class RexConverter(
         rex: RexStruct,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("a struct field value", rex.fields.map { it.value })
         val fields =
             rex.fields.map {
                 exprStructField(
@@ -1041,6 +1141,7 @@ public open class RexConverter(
         rex: RexMap,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubquery("a map value", rex.entries.map { it.value })
         val entries =
             rex.entries.map {
                 ExprMap.Entry(

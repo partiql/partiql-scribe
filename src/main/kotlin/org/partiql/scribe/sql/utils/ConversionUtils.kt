@@ -3,7 +3,6 @@ package org.partiql.scribe.sql.utils
 import org.partiql.ast.Ast.exprPath
 import org.partiql.ast.Ast.exprVarRef
 import org.partiql.ast.AstNode
-import org.partiql.ast.AstVisitor
 import org.partiql.ast.Identifier
 import org.partiql.ast.Literal
 import org.partiql.ast.expr.Expr
@@ -13,6 +12,7 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.ExprVarRef
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
+import org.partiql.ast.sql.SqlDialect
 import org.partiql.plan.rex.Rex
 import org.partiql.plan.rex.RexPathIndex
 import org.partiql.plan.rex.RexPathKey
@@ -137,8 +137,12 @@ internal fun type(
     return SqlBlock.Text(t)
 }
 
+/**
+ * Prints [children] as a delimited list. An expression element goes through [SqlDialect.visitExprWrapped], so a query
+ * expression keeps its parentheses as a constructor element or argument, as it does in the base dialect.
+ */
 internal fun list(
-    visitor: AstVisitor<SqlBlock, SqlBlock>,
+    visitor: SqlDialect,
     start: String? = "(",
     end: String? = ")",
     delimiter: String? = ", ",
@@ -148,7 +152,7 @@ internal fun list(
     val h = SqlBlock.none()
     var t = h
     kids.forEachIndexed { i, child ->
-        t = child.accept(visitor, t)
+        t = if (child is Expr) visitor.visitExprWrapped(child, t) else child.accept(visitor, t)
         t = if (delimiter != null && (i + 1) < kids.size) t concat delimiter else t
     }
     return SqlBlock.Nest(

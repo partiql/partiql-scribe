@@ -117,6 +117,8 @@ public abstract class org/partiql/scribe/sql/AstToSql : org/partiql/ast/sql/SqlD
 	protected final fun quoted (Ljava/lang/String;)Ljava/lang/String;
 	public synthetic fun visitExprCall (Lorg/partiql/ast/expr/ExprCall;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitExprCall (Lorg/partiql/ast/expr/ExprCall;Lorg/partiql/ast/sql/SqlBlock;)Lorg/partiql/ast/sql/SqlBlock;
+	public synthetic fun visitExprInCollection (Lorg/partiql/ast/expr/ExprInCollection;Ljava/lang/Object;)Ljava/lang/Object;
+	public fun visitExprInCollection (Lorg/partiql/ast/expr/ExprInCollection;Lorg/partiql/ast/sql/SqlBlock;)Lorg/partiql/ast/sql/SqlBlock;
 	public synthetic fun visitExprOperator (Lorg/partiql/ast/expr/ExprOperator;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitExprOperator (Lorg/partiql/ast/expr/ExprOperator;Lorg/partiql/ast/sql/SqlBlock;)Lorg/partiql/ast/sql/SqlBlock;
 	public synthetic fun visitFromExpr (Lorg/partiql/ast/FromExpr;Ljava/lang/Object;)Ljava/lang/Object;
@@ -249,6 +251,7 @@ public class org/partiql/scribe/sql/RexConverter : org/partiql/plan/OperatorVisi
 	public fun defaultReturn (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/ast/expr/Expr;
 	public synthetic fun defaultVisit (Lorg/partiql/plan/Operator;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun defaultVisit (Lorg/partiql/plan/Operator;Lkotlin/Unit;)Lorg/partiql/ast/expr/Expr;
+	protected fun getCollectionSubqueryArguments ()Z
 	public synthetic fun visitArray (Lorg/partiql/plan/rex/RexArray;Ljava/lang/Object;)Ljava/lang/Object;
 	public fun visitArray (Lorg/partiql/plan/rex/RexArray;Lkotlin/Unit;)Lorg/partiql/ast/expr/Expr;
 	public synthetic fun visitBag (Lorg/partiql/plan/rex/RexBag;Ljava/lang/Object;)Ljava/lang/Object;
@@ -514,6 +517,7 @@ public final class org/partiql/scribe/targets/partiql/PartiQLTarget : org/partiq
 	public fun getFeatures ()Lorg/partiql/scribe/sql/SqlFeatures;
 	public fun getTarget ()Ljava/lang/String;
 	public fun getVersion ()Ljava/lang/String;
+	public fun planToAst (Lorg/partiql/plan/Plan;Lorg/partiql/spi/catalog/Session;Lorg/partiql/scribe/ScribeContext;)Lorg/partiql/ast/AstNode;
 	public fun rewrite (Lorg/partiql/plan/Plan;Lorg/partiql/scribe/ScribeContext;)Lorg/partiql/plan/Plan;
 }
 
