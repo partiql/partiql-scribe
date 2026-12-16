@@ -25,8 +25,10 @@ import org.partiql.plan.rel.Rel
 import org.partiql.plan.rel.RelCorrelate
 import org.partiql.plan.rel.RelDistinct
 import org.partiql.plan.rel.RelFilter
+import org.partiql.plan.rel.RelProject
 import org.partiql.plan.rel.RelRecursiveUnion
 import org.partiql.plan.rel.RelScan
+import org.partiql.plan.rel.RelSort
 import org.partiql.plan.rel.RelWindow
 import org.partiql.plan.rel.RelWith
 import org.partiql.plan.rex.RexLit
@@ -38,6 +40,7 @@ import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.RelConverter
 import org.partiql.scribe.sql.RexConverter
 import org.partiql.scribe.sql.utils.isUnknown
+import org.partiql.scribe.targets.redshift.utils.RedshiftPathRoots
 import org.partiql.spi.function.Agg
 import org.partiql.spi.types.PType
 import org.partiql.ast.JoinType as AstJoinType
@@ -55,6 +58,20 @@ public open class RedshiftRelConverter(
         outer,
     ) {
     override val selectValueSupported: Boolean = false
+
+    private val pathRoots = RedshiftPathRoots(::unsupported)
+
+    /** Reads a path step into a computed value through a derived table, see [RedshiftPathRoots]. */
+    override fun visitProject(
+        rel: RelProject,
+        ctx: Unit,
+    ): ExprQuerySetFactory = super.visitProject(rel, ctx).also { pathRoots.apply(it) }
+
+    /** ORDER BY is added after the SELECT list, so its paths are checked again, see [RedshiftPathRoots]. */
+    override fun visitSort(
+        rel: RelSort,
+        ctx: Unit,
+    ): ExprQuerySetFactory = super.visitSort(rel, ctx).also { pathRoots.apply(it) }
 
     /**
      * Redshift does not support a recursive common table expression within a subquery ("Recursive CTE in subquery are

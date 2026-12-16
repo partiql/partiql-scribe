@@ -2,6 +2,11 @@
 
 NOTE: The DuckDB target is experimental.
 
+[#array-indexes]
+== Array indexes
+
+An array index prints as `array[i + 1]`, as DuckDB counts positions from 1. It gives NULL for a position past the end, as PartiQL gives MISSING, and works after any expression, such as `+SPLIT("T"."c", '|')[2]+`. A negative or NULL literal index finds no element in PartiQL, so `x[-1]` is an `INVALID_PLAN` error. An index that isn't an integer literal is also an `INVALID_PLAN` error, because DuckDB counts a negative value at run time from the end of the array. Checked on DuckDB 2.0.1.
+
 [#select-item-aliases]
 == SELECT item aliases
 

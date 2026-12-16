@@ -26,7 +26,7 @@ SELECT `t`.`a"b`, `t`.`c``d`, `t`.`s"t`.`u"v` FROM `default`.`T_QUOTED_FIELDS` A
 SELECT `t1`.`a`, `t2`.`a` FROM `default`.`T` AS `t1` INNER JOIN `default`.`T` AS `t2` ON true;
 
 --#[select-alias-09]
-SELECT `t`.`a`[0].`field_x` AS `field_x` FROM `default`.`EXCLUDE_T_NESTED_LIST` AS `t`;
+SELECT `get`(`t`.`a`, 0).`field_x` AS `field_x` FROM `default`.`EXCLUDE_T_NESTED_LIST` AS `t`;
 
 --#[select-alias-10]
 SELECT `T`.`col_any`.`MdsDate` FROM `default`.`T_ALL_TYPES` AS `T`;

@@ -53,7 +53,7 @@ SELECT `t`.`c` FROM `default`.`T` AS `t` WHERE `t`.`c` IN ('a\\', 'b');
 SELECT `t`.`c` FROM `default`.`T` AS `t` WHERE `t`.`c` LIKE `REPLACE`(`t`.`d`.`e`, '\\', '\\\\');
 
 --#[backslash-18]
-SELECT `t`.`col_string` AS `c` FROM `default`.`T_ALL_TYPES` AS `t` WHERE `t`.`col_string` LIKE `REPLACE`(`t`.`col_list_string`[1], '\\', '\\\\');
+SELECT `t`.`col_string` AS `c` FROM `default`.`T_ALL_TYPES` AS `t` WHERE `t`.`col_string` LIKE `REPLACE`(`get`(`t`.`col_list_string`, 1), '\\', '\\\\');
 
 --#[backslash-19]
 SELECT `t`.`c` FROM `default`.`T` AS `t` WHERE `t`.`c` LIKE NULL;
