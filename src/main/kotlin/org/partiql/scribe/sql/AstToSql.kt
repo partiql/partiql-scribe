@@ -6,9 +6,14 @@ import org.partiql.ast.Identifier
 import org.partiql.ast.Let
 import org.partiql.ast.SelectItem
 import org.partiql.ast.expr.Expr
+import org.partiql.ast.expr.ExprArray
+import org.partiql.ast.expr.ExprBag
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
+import org.partiql.ast.expr.ExprInCollection
 import org.partiql.ast.expr.ExprOperator
+import org.partiql.ast.expr.ExprQuerySet
+import org.partiql.ast.expr.ExprRowValue
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
 import org.partiql.ast.sql.SqlDialect
@@ -193,6 +198,27 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         val asAlias = node.asAlias ?: return super.visitGroupByKey(node, tail)
         val t = super.visitGroupByKey(GroupBy.Key(node.expr, null), tail)
         return t concat " AS ${formatIdentifier(asAlias)}"
+    }
+
+    /**
+     * `x IN ((SELECT ...))`, a list with one scalar subquery, reads as `x IN (SELECT ...)` in most SQL grammars, a set
+     * of rows rather than one value. A target that prints a bag or array as that list has the same problem. `x IN (e)` means `x = e`, so it prints as `x = (SELECT ...)` (`<>` for `NOT IN`).
+     */
+    override fun visitExprInCollection(
+        node: ExprInCollection,
+        tail: SqlBlock,
+    ): SqlBlock {
+        val only =
+            when (val rhs = node.rhs) {
+                is ExprRowValue -> if (rhs.isExplicit) null else rhs.values.singleOrNull()
+                is ExprBag -> rhs.values.singleOrNull()
+                is ExprArray -> rhs.values.singleOrNull()
+                else -> null
+            }
+        if (only is ExprQuerySet) {
+            return visitExprOperator(ExprOperator(if (node.isNot) "<>" else "=", node.lhs, only), tail)
+        }
+        return super.visitExprInCollection(node, tail)
     }
 
     /**
