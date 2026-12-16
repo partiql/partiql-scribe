@@ -27,3 +27,6 @@ SELECT "t1"."a", "t2"."a" FROM "default"."T" AS "t1" INNER JOIN "default"."T" AS
 
 --#[select-alias-09]
 SELECT "t"."a"[0]."field_x" FROM "default"."EXCLUDE_T_NESTED_LIST" AS "t";
+
+--#[select-alias-10]
+SELECT "T"."col_any".MdsDate AS "MdsDate" FROM "default"."T_ALL_TYPES" AS "T";

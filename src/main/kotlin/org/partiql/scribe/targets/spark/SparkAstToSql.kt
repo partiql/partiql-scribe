@@ -11,7 +11,6 @@ import org.partiql.ast.IntervalQualifier
 import org.partiql.ast.Literal
 import org.partiql.ast.QueryBody
 import org.partiql.ast.WithListElement
-import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprArray
 import org.partiql.ast.expr.ExprBag
 import org.partiql.ast.expr.ExprCall
@@ -27,9 +26,9 @@ import org.partiql.ast.sql.sql
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeStringLiteral
-import org.partiql.scribe.sql.utils.fieldPathName
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import org.partiql.scribe.sql.utils.type
@@ -54,10 +53,10 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
     override fun formatIdentifier(node: Identifier.Simple): String = quoted(node.text)
 
     /**
-     * Spark names a column after the last part of a variable or field path, as written, and anything else after its
-     * text, so every `CAST`, subscript and expression keeps its alias. See [fieldPathName].
+     * Spark names a variable or a path of field steps after its last part and anything else after its text. Every
+     * identifier prints delimited. See `docs/targets/spark.adoc`.
      */
-    override fun outputColumnName(expr: Expr): String? = expr.fieldPathName()
+    override val columnNaming: ColumnNaming = ColumnNaming()
 
     /**
      * Spark reads `\` as an escape in string literals (by default,

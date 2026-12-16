@@ -35,38 +35,57 @@ internal fun unquotedStringExpr(s: String): Expr {
     return exprVarRef(Identifier.regular(s), isQualified = false)
 }
 
-// returns the string alias of an expr if an alias can be inferred. returns null when an alias cannot be inferred
-// and must be generated
-internal fun Expr.inferredAlias(): String? {
-    return when (this) {
-        is ExprVarRef -> this.identifier.inferredAlias()
-        is ExprPath -> this.inferredAlias()
-        is ExprCast -> this.value.inferredAlias()
-        // ignore other exprs which are commonly generated; if we need to remove some more aliases, could
-        // get rid of `Expr.SessionAttribute`'s generated alias
-        else -> null
-    }
-}
+/**
+ * How a target engine names a SELECT item that has no `AS` alias. Every engine names a variable, or a path of field
+ * steps on a variable, after its last part as written; these flags list the extra cases an engine also names that way.
+ * See [unaliasedColumnName].
+ */
+internal class ColumnNaming(
+    /** `CAST(x AS t)` is named after `x`. */
+    val throughCast: Boolean = false,
+    /** A field after a subscript, `t.a[0].b`, is named after its last field. */
+    val fieldAfterSubscript: Boolean = false,
+    /** A string subscript, `t.m['k']`, is named after its key. */
+    val stringSubscript: Boolean = false,
+    /** A regular (unquoted) identifier can be folded to lower case, so only a lower-case one has a known name. */
+    val foldsRegular: Boolean = false,
+)
 
 /**
- * Returns the name Trino and Spark give this SELECT item when it has no `AS` alias: the last part of a variable, or
- * of a path made only of field steps on a variable, as written. Returns null for anything else, which both engines
- * name some other way: Trino generates `_colN` for a `CAST`, a subscript or an expression, and Spark uses the
- * expression's text, such as `arr[0].b`, `m[k]` or `CAST(s.b AS BIGINT)`.
+ * Returns the name an engine with [naming] gives this SELECT item when it has no `AS` alias, or null if the engine
+ * generates the name, names it after the expression's text, or the name isn't known.
  */
-internal fun Expr.fieldPathName(): String? =
-    when (this) {
-        is ExprVarRef -> identifier.identifier.text
-        is ExprPath -> {
-            val last = steps.lastOrNull()
-            when {
-                root !is ExprVarRef || steps.any { it !is PathStep.Field } -> null
-                last == null -> root.fieldPathName()
-                else -> (last as PathStep.Field).field.text
+internal fun Expr.unaliasedColumnName(naming: ColumnNaming): String? {
+    val name: Identifier.Simple =
+        when (this) {
+            is ExprVarRef -> identifier.identifier
+            is ExprCast -> return if (naming.throughCast) value.unaliasedColumnName(naming) else null
+            is ExprPath -> {
+                if (root !is ExprVarRef) return null
+                val last = steps.lastOrNull() ?: return root.unaliasedColumnName(naming)
+                val earlierOk =
+                    steps.dropLast(1).all {
+                        it is PathStep.Field || (naming.fieldAfterSubscript && it is PathStep.Element)
+                    }
+                if (!earlierOk) return null
+                when (last) {
+                    is PathStep.Field -> last.field
+                    is PathStep.Element -> {
+                        val key = last.element
+                        if (naming.stringSubscript && key is ExprLit && key.lit.code() == Literal.STRING) {
+                            Identifier.Simple.delimited(key.lit.stringValue())
+                        } else {
+                            return null
+                        }
+                    }
+                    else -> return null
+                }
             }
+            else -> return null
         }
-        else -> null
-    }
+    if (naming.foldsRegular && name.isRegular && name.text != name.text.lowercase()) return null
+    return name.text
+}
 
 internal fun Expr.toIdentifier(): Identifier? {
     return when (this) {
@@ -92,36 +111,6 @@ internal fun Expr.toIdentifier(): Identifier? {
 
             Identifier.delimited(pathParts)
         }
-        else -> null
-    }
-}
-
-private fun Identifier.Simple.inferredAlias(): String {
-    return this.text
-}
-
-private fun Identifier.inferredAlias(): String {
-    // get the last symbol in qualified path
-    return this.identifier.text
-}
-
-private fun ExprPath.inferredAlias(): String? {
-    if (steps.isEmpty()) return root.inferredAlias()
-    // get last step in a path expr
-    return when (val last = steps.last()) {
-        // get `aBc` from `t.foo.aBc`
-        is PathStep.Field -> last.field.inferredAlias()
-        // get `aBc` from `t.foo['aBc']`
-        is PathStep.Element -> {
-            val k = last.element
-            if (k is ExprLit && k.lit.code() == Literal.STRING) {
-                k.lit.stringValue()
-            } else {
-                // ignore generated aliases
-                null
-            }
-        }
-        // ignore other path exprs
         else -> null
     }
 }

@@ -1,0 +1,6 @@
+= DuckDB Target
+
+[#select-item-aliases]
+== SELECT item aliases
+
+A SELECT item prints its `AS` alias only when DuckDB would give the column a different name without it, which keeps a wide `SELECT *` short. DuckDB names a variable, or a path of field steps on a variable, after its last part, so `+"T"."a" AS "a"+` prints as `+"T"."a"+`. A top-level column gets its name from the table. Every other item keeps its alias: DuckDB names a `CAST`, a subscript and any other expression after its text, such as `+CAST(T.a AS BIGINT)+`, `+(T.arr[1]).b+` or `+T.m['k']+`. Checked on DuckDB 2.0.1.

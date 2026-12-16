@@ -29,6 +29,7 @@ import org.partiql.ast.sql.sql
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
@@ -38,6 +39,11 @@ import java.math.BigDecimal
  * AST -> SQL text rendering for the DuckDB dialect.
  */
 public open class DuckDBAstToSql(context: ScribeContext) : AstToSql(context) {
+    /**
+     * DuckDB names a variable or a path of field steps after its last part (a top-level column after its name in the
+     * table) and anything else after its text. See `docs/targets/duckdb.adoc`.
+     */
+    override val columnNaming: ColumnNaming = ColumnNaming()
     override val jsonArrayType: String = "JSON[]"
 
     private val listener = context.getProblemListener()

@@ -23,8 +23,10 @@ import org.partiql.scribe.MARKER_TRY_CAST
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.quoteIdentifier
+import org.partiql.scribe.sql.utils.unaliasedColumnName
 
 /**
  * Base class for AST to SQL translators.
@@ -155,17 +157,20 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         val asAlias = node.asAlias ?: return super.visitSelectItemExpr(node, tail)
         val t = super.visitSelectItemExpr(SelectItem.Expr(node.expr, null), tail)
         // The alias is redundant when the engine gives the column the same name without it.
-        if (outputColumnName(node.expr) == asAlias.text) return t
-        return t concat " AS ${formatIdentifier(asAlias)}"
+        val naming = columnNaming
+        if (naming != null && node.expr.unaliasedColumnName(naming) == asAlias.text) return t
+        return t concat " AS ${formatSelectAlias(asAlias)}"
     }
 
     /**
-     * Returns the name the target engine gives a SELECT item [expr] that has no `AS` alias, or null if the engine
-     * generates the name or this printer doesn't know it. An item whose alias equals this name prints without the
-     * alias, which keeps the output short for a wide `SELECT *`. A wrong non-null name changes the output column's
-     * name, so return null unless the engine's naming is known. The default keeps every alias.
+     * How the target engine names a SELECT item that has no `AS` alias, or null to keep every alias. A SELECT item
+     * whose alias equals that name prints without the alias, which keeps the output short for a wide `SELECT *`.
+     * Wrong flags change output column names, so set only what has been checked on the engine.
      */
-    internal open fun outputColumnName(expr: Expr): String? = null
+    internal open val columnNaming: ColumnNaming? = null
+
+    /** Returns the SQL text for a SELECT item's `AS` alias. */
+    internal open fun formatSelectAlias(alias: Identifier.Simple): String = formatIdentifier(alias)
 
     override fun visitFromExpr(
         node: FromExpr,

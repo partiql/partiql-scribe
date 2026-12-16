@@ -8,22 +8,22 @@ SELECT '\' AS "v" FROM "default"."T" AS "T";
 SELECT 'it''s \' AS "v" FROM "default"."T" AS "T";
 
 --#[backslash-03]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\_%';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\_%';
 
 --#[backslash-04]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE '%\';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE '%\';
 
 --#[backslash-05]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE "t"."z";
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE "t"."z";
 
 --#[backslash-06]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" NOT LIKE '%\%';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" NOT LIKE '%\%';
 
 --#[backslash-07]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\!_%' ESCAPE '!';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\!_%' ESCAPE '!';
 
 --#[backslash-08]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\_%' ESCAPE '\';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\_%' ESCAPE '\';
 
 --#[backslash-09]
 SELECT REPLACE("t"."c", '\', '/') AS "v" FROM "default"."T" AS "t";
@@ -41,22 +41,22 @@ SELECT {'k\': "t"."c"} AS "v" FROM "default"."T" AS "t";
 SELECT 'a\''' || "t"."c" AS "v" FROM "default"."T" AS "t";
 
 --#[backslash-14]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\''%';
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a\''%';
 
 --#[backslash-15]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" NOT LIKE "t"."z";
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" NOT LIKE "t"."z";
 
 --#[backslash-16]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" IN ('a\', 'b');
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" IN ('a\', 'b');
 
 --#[backslash-17]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE "t"."d"."e";
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE "t"."d"."e";
 
 --#[backslash-18]
 SELECT "t"."col_string" AS "c" FROM "default"."T_ALL_TYPES" AS "t" WHERE "t"."col_string" LIKE "t"."col_list_string"[2];
 
 --#[backslash-19]
-SELECT "t"."c" AS "c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE NULL;
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE NULL;
 
 --#[backslash-20]
 SELECT ARRAY['a\', "t"."c"] AS "v" FROM "default"."T" AS "t";

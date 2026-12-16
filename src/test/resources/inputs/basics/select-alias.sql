@@ -39,3 +39,7 @@ SELECT t1.a, t2.a FROM T AS t1, T AS t2;
 --#[select-alias-09]
 -- a field after an index is named after the path text on Spark and gets a generated name on Trino, so it keeps its alias
 SELECT t.a[0].field_x AS field_x FROM EXCLUDE_T_NESTED_LIST AS t;
+
+--#[select-alias-10]
+-- a mixed-case field step on an open value prints unquoted on Trino, so it keeps its alias there
+SELECT T.col_any.MdsDate AS "MdsDate" FROM T_ALL_TYPES AS T;
