@@ -237,6 +237,7 @@ public open class RexConverter(
         rex: RexArray,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubqueryElement("an array", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprArray(values)
     }
@@ -245,6 +246,7 @@ public open class RexConverter(
         rex: RexBag,
         ctx: Unit,
     ): Expr {
+        rejectCollectionSubqueryElement("a bag", rex.values)
         val values = rex.values.map { visitRex(it, ctx) }
         return exprBag(values)
     }
@@ -313,11 +315,27 @@ public open class RexConverter(
         if (collectionSubqueryArguments) return
         val name = function.removePrefix(HIDDEN_FN_PREFIX)
         if (name in COLLECTION_SUBQUERY_CALLS) return
-        val collection = args.any { it is RexSelect && it.input !is RelRecursiveUnion }
-        if (collection) {
+        if (args.any(::isCollectionSubquery)) {
             unsupported("A subquery that returns a collection as an argument of ${name.uppercase()} is not supported")
         }
     }
+
+    /**
+     * The planner makes a bag or array element a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set
+     * operation element stays a collection ([RexSelect]). It prints as `<<(SELECT ...)>>` or `[(SELECT ...)]`, which a
+     * SQL target reads as a scalar subquery, and a one-element `IN` list as `x = (SELECT ...)`, so it's an error unless
+     * [collectionSubqueryArguments] is set.
+     */
+    private fun rejectCollectionSubqueryElement(
+        constructor: String,
+        values: Collection<Rex>,
+    ) {
+        if (collectionSubqueryArguments || values.none(::isCollectionSubquery)) return
+        unsupported("A subquery that returns a collection as an element of $constructor is not supported")
+    }
+
+    /** A subquery that returns a collection, other than a reference to a recursive WITH list element. */
+    private fun isCollectionSubquery(rex: Rex): Boolean = rex is RexSelect && rex.input !is RelRecursiveUnion
 
     /** How many SQL/JSON operators enclose the one being converted. */
     private var jsonNesting = 0

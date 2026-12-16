@@ -304,3 +304,12 @@ These are UNSUPPORTED_PLAN_TO_AST_CONVERSION errors on Redshift, as Redshift rej
 * A lateral join (unnesting) in the recursive operand: "Unnesting in recursive CTEs is not supported yet".
 
 A recursion of 1,000 iterations completes on Redshift Serverless.
+
+== Subqueries as arguments
+
+A scalar subquery as a function argument or a list element prints with its parentheses, for example `COALESCE((SELECT max(u.b) FROM T AS u), 0)`.
+
+A subquery that returns a collection, such as the argument of `SIZE` or a `SELECT VALUE` or set operation in a bag or array, is an error ("A subquery that returns a collection as an argument of SIZE is not supported"). SQL reads `f((SELECT ...))` as a scalar subquery, one row and one column, so the result would change.
+`IN (SELECT ...)` and `EXISTS (SELECT ...)` aren't affected, since SQL reads their subquery as a set of rows.
+
+An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.

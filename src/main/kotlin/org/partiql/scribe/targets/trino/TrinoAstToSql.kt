@@ -229,6 +229,8 @@ public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
         return super.visitIntervalQualifier(node, ctx)
     }
 
+    override val bagPrintsAsList: Boolean = true
+
     override fun visitExprBag(
         node: ExprBag,
         tail: SqlBlock,

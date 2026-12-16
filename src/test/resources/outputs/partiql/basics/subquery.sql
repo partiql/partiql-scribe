@@ -118,7 +118,19 @@ SELECT NULLIF(COALESCE((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u"),
 SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-in-bag]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")>>;
+
+--#[subquery-not-in-bag]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] NOT IN <<(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")>>;
+
+--#[subquery-in-array]
 SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] = (SELECT "u"['b'] AS "b" FROM "default"."T" AS "u");
+
+--#[subquery-in-bag-select-value]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<(SELECT VALUE "u"['b'] FROM "default"."T" AS "u")>>;
+
+--#[subquery-in-bag-union]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u") UNION DISTINCT (SELECT "u"['b'] AS "b" FROM "default"."T" AS "u"))>>;
 
 --#[subquery-fn-arg-size]
 SELECT "size"((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";

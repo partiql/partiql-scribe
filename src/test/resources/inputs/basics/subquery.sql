@@ -123,6 +123,21 @@ SELECT COALESCE(EXISTS (SELECT 1 FROM T AS u), false) AS x FROM T AS t;
 -- rows, so a one-element list prints as = (SELECT ...).
 SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u)>>;
 
+--#[subquery-not-in-bag]
+-- NOT IN with one scalar subquery prints as <>
+SELECT t.b FROM T AS t WHERE t.b NOT IN <<(SELECT u.b FROM T AS u)>>;
+
+--#[subquery-in-array]
+SELECT t.b FROM T AS t WHERE t.b IN [(SELECT u.b FROM T AS u)];
+
+--#[subquery-in-bag-select-value]
+-- A SELECT VALUE element stays a collection, so the SQL targets reject it
+SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT VALUE u.b FROM T AS u)>>;
+
+--#[subquery-in-bag-union]
+-- A set operation element stays a collection, so the SQL targets reject it
+SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u)>>;
+
 --#[subquery-fn-arg-size]
 -- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
 -- scalar subquery, so the SQL targets reject it; PartiQL keeps it.

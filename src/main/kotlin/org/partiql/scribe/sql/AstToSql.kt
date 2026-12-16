@@ -6,7 +6,6 @@ import org.partiql.ast.Identifier
 import org.partiql.ast.Let
 import org.partiql.ast.SelectItem
 import org.partiql.ast.expr.Expr
-import org.partiql.ast.expr.ExprArray
 import org.partiql.ast.expr.ExprBag
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
@@ -201,8 +200,15 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     }
 
     /**
-     * `x IN ((SELECT ...))`, a list with one scalar subquery, reads as `x IN (SELECT ...)` in most SQL grammars, a set
-     * of rows rather than one value. A target that prints a bag or array as that list has the same problem. `x IN (e)` means `x = e`, so it prints as `x = (SELECT ...)` (`<>` for `NOT IN`).
+     * Whether this target prints a bag as a parenthesized list, `(a, b)`, as the SQL targets that have no bag type do.
+     */
+    internal open val bagPrintsAsList: Boolean = false
+
+    /**
+     * `x IN ((SELECT ...))`, a list with one scalar subquery, reads as `x IN (SELECT ...)` in most SQL grammars (and in
+     * PartiQL), a set of rows rather than one value. `x IN (e)` means `x = e`, so a one-element row value, or a bag on a
+     * target that prints it as a list ([bagPrintsAsList]), prints as `x = (SELECT ...)` (`<>` for `NOT IN`). A
+     * collection subquery can't reach here on the SQL targets: [RexConverter] rejects one as a bag or array element.
      */
     override fun visitExprInCollection(
         node: ExprInCollection,
@@ -211,8 +217,7 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         val only =
             when (val rhs = node.rhs) {
                 is ExprRowValue -> if (rhs.isExplicit) null else rhs.values.singleOrNull()
-                is ExprBag -> rhs.values.singleOrNull()
-                is ExprArray -> rhs.values.singleOrNull()
+                is ExprBag -> if (bagPrintsAsList) rhs.values.singleOrNull() else null
                 else -> null
             }
         if (only is ExprQuerySet) {

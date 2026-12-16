@@ -348,6 +348,8 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
         }
     }
 
+    override val bagPrintsAsList: Boolean = true
+
     override fun visitExprBag(
         node: ExprBag,
         tail: SqlBlock,

@@ -107,6 +107,18 @@ SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "
 --#[subquery-in-bag]
 SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" FROM "default"."T" AS "u");
 
+--#[subquery-not-in-bag]
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" <> (SELECT "u"."b" FROM "default"."T" AS "u");
+
+--#[subquery-in-array]
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" FROM "default"."T" AS "u");
+
+--#[subquery-in-bag-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of a bag is not supported"}];
+
+--#[subquery-in-bag-union]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of a bag is not supported"}];
+
 --#[subquery-fn-arg-size]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 
