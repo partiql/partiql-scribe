@@ -65,7 +65,7 @@ SELECT "t"."a"[1]."nested_list"[1] AS "v" FROM "default"."EXCLUDE_T_NESTED_LIST"
 
 -- Literal array index in ORDER BY
 --#[paths-sfw-33]
-SELECT "t"."a" AS "a" FROM "default"."T" AS "t" ORDER BY "t"."array"[1] ASC NULLS LAST;
+SELECT "t"."a" FROM "default"."T" AS "t" ORDER BY "t"."array"[1] ASC NULLS LAST;
 
 -- Non-literal array index in ORDER BY. Not supported: Trino supports only literal array indexes
 --#[paths-sfw-34]

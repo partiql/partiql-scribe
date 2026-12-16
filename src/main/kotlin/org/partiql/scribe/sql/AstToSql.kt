@@ -154,8 +154,17 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     ): SqlBlock {
         val asAlias = node.asAlias ?: return super.visitSelectItemExpr(node, tail)
         val t = super.visitSelectItemExpr(SelectItem.Expr(node.expr, null), tail)
+        // The alias is redundant when the engine gives the column the same name without it.
+        if (outputColumnName(node.expr) == asAlias.text) return t
         return t concat " AS ${formatIdentifier(asAlias)}"
     }
+
+    /**
+     * Returns the name the target engine gives a SELECT item [expr] that has no `AS` alias, or null if the engine
+     * generates the name or this printer doesn't know it. An item whose alias equals this name prints without the
+     * alias, which keeps the output short for a wide `SELECT *`. The default keeps every alias.
+     */
+    protected open fun outputColumnName(expr: Expr): String? = null
 
     override fun visitFromExpr(
         node: FromExpr,

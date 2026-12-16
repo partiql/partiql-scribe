@@ -1,0 +1,5 @@
+kind: Changed
+body: "Trino and Spark: A SELECT item no longer prints an `AS` alias that matches the column name the engine gives it, which roughly halves the SQL for a wide `SELECT *` ([#71](https://github.com/partiql/partiql-scribe/issues/71))."
+time: 2026-12-16T03:00:00Z
+custom:
+  Author: XuechunHHH

@@ -98,8 +98,8 @@ SELECT `t`.`a`[0].`nested_list`[0] AS `v` FROM `default`.`EXCLUDE_T_NESTED_LIST`
 
 -- Literal array index in ORDER BY
 --#[paths-sfw-33]
-SELECT `t`.`a` AS `a` FROM `default`.`T` AS `t` ORDER BY `t`.`array`[0] ASC NULLS LAST;
+SELECT `t`.`a` FROM `default`.`T` AS `t` ORDER BY `t`.`array`[0] ASC NULLS LAST;
 
 -- Non-literal array index in ORDER BY
 --#[paths-sfw-34]
-SELECT `t`.`a` AS `a` FROM `default`.`T` AS `t` ORDER BY `t`.`array`[`t`.`b`] ASC NULLS LAST;
+SELECT `t`.`a` FROM `default`.`T` AS `t` ORDER BY `t`.`array`[`t`.`b`] ASC NULLS LAST;

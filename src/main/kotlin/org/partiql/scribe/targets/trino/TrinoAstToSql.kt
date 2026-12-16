@@ -10,6 +10,7 @@ import org.partiql.ast.DatetimeField
 import org.partiql.ast.IntervalQualifier
 import org.partiql.ast.Literal
 import org.partiql.ast.QueryBody
+import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprArray
 import org.partiql.ast.expr.ExprBag
 import org.partiql.ast.expr.ExprCall
@@ -26,11 +27,18 @@ import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
 import org.partiql.scribe.sql.utils.concat
+import org.partiql.scribe.sql.utils.inferredAlias
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import java.math.BigDecimal
 
 public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
+    /**
+     * Trino names a column after the last part of a variable or field path, as written. It generates a name such as
+     * `_col0` for a `CAST`, a subscript `t.m['k']` and any other expression, so those keep their alias.
+     */
+    override fun outputColumnName(expr: Expr): String? = expr.inferredAlias(throughCast = false, elementKey = false)
+
     override val jsonArrayType: String = "ARRAY(JSON)"
 
     private val listener = context.getProblemListener()

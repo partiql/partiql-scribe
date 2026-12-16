@@ -2,48 +2,48 @@
 
 -- Comparison operators with subqueries
 --#[subquery-03]
-SELECT "T"."a" AS "a" FROM "default"."T" AS "T" WHERE "T"."b" = (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."a" FROM "default"."T" AS "T" WHERE "T"."b" = (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 --#[subquery-04]
-SELECT "T"."a" AS "a" FROM "default"."T" AS "T" WHERE "T"."b" > (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."a" FROM "default"."T" AS "T" WHERE "T"."b" > (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 --#[subquery-05]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" < (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" < (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 --#[subquery-06]
-SELECT "T"."v" AS "v" FROM "default"."T" AS "T" WHERE "T"."b" >= (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."v" FROM "default"."T" AS "T" WHERE "T"."b" >= (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 --#[subquery-07]
-SELECT "T"."a" AS "a" FROM "default"."T" AS "T" WHERE "T"."b" <= (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."a" FROM "default"."T" AS "T" WHERE "T"."b" <= (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 --#[subquery-08]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" <> (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" <> (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 1);
 
 -- IN collection subquery
 --#[subquery-09]
-SELECT "T"."a" AS "a" FROM "default"."T" AS "T" WHERE "T"."b" IN (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" > 0);
+SELECT "T"."a" FROM "default"."T" AS "T" WHERE "T"."b" IN (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" > 0);
 
 -- NOT IN subquery
 --#[subquery-10]
-SELECT "T"."a" AS "a" FROM "default"."T" AS "T" WHERE "T"."b" NOT IN (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" > 0);
+SELECT "T"."a" FROM "default"."T" AS "T" WHERE "T"."b" NOT IN (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" > 0);
 
 -- EXISTS subquery
 -- TODO Exists not implemented in scribe yet. Tracking with https://github.com/partiql/partiql-scribe/issues/104
 --#[subquery-11]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT "t2"."v" AS "v" FROM "default"."T" AS "t2" WHERE "t2"."b" > 0);
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT "t2"."v" FROM "default"."T" AS "t2" WHERE "t2"."b" > 0);
 
 -- NOT EXISTS subquery
 -- TODO Exists not implemented in scribe yet. Tracking with https://github.com/partiql/partiql-scribe/issues/104
 --#[subquery-12]
-SELECT "T"."v" AS "v" FROM "default"."T" AS "T" WHERE NOT (EXISTS (SELECT "t2"."a" AS "a" FROM "default"."T" AS "t2" WHERE ("t2"."b" > 0) AND ("t2"."b" < 10)));
+SELECT "T"."v" FROM "default"."T" AS "T" WHERE NOT (EXISTS (SELECT "t2"."a" FROM "default"."T" AS "t2" WHERE ("t2"."b" > 0) AND ("t2"."b" < 10)));
 
 -- Nested subqueries
 --#[subquery-13]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" IN (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" > (SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."b" = 0));
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" IN (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" > (SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."b" = 0));
 
 -- Subquery in SELECT clause
 --#[subquery-14]
-SELECT "T"."b" AS "b", (SELECT "t2"."v" AS "v" FROM "default"."T" AS "t2" WHERE "t2"."b" = 0) AS "match_v" FROM "default"."T" AS "T";
+SELECT "T"."b", (SELECT "t2"."v" FROM "default"."T" AS "t2" WHERE "t2"."b" = 0) AS "match_v" FROM "default"."T" AS "T";
 
 -- Multiple subqueries in WHERE
 -- TODO Exists not implemented in scribe yet. Tracking with https://github.com/partiql/partiql-scribe/issues/104
@@ -52,19 +52,19 @@ SELECT "T"."b" AS "b", (SELECT "t2"."v" AS "v" FROM "default"."T" AS "t2" WHERE 
 
 -- Correlated subquery with aggregation
 --#[subquery-16]
-SELECT "t1"."a" AS "a" FROM "default"."T" AS "t1" WHERE "t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t1"."a" = "t2"."a");
+SELECT "t1"."a" FROM "default"."T" AS "t1" WHERE "t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t1"."a" = "t2"."a");
 
 -- Correlated IN subquery
 --#[subquery-17]
-SELECT "t1"."b" AS "b" FROM "default"."T" AS "t1" WHERE "t1"."b" IN (SELECT "t2"."b" AS "b" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a");
+SELECT "t1"."b" FROM "default"."T" AS "t1" WHERE "t1"."b" IN (SELECT "t2"."b" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a");
 
 -- Correlated subquery in SELECT
 --#[subquery-18]
-SELECT "t1"."a" AS "a", (SELECT max("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a") AS "max_b" FROM "default"."T" AS "t1";
+SELECT "t1"."a", (SELECT max("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a") AS "max_b" FROM "default"."T" AS "t1";
 
 -- Multiple correlated subqueries
 --#[subquery-19]
-SELECT "t1"."a" AS "a" FROM "default"."T" AS "t1" WHERE ("t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a")) AND ("t1"."v" IN (SELECT "t3"."v" AS "v" FROM "default"."T" AS "t3" WHERE "t3"."b" = "t1"."b"));
+SELECT "t1"."a" FROM "default"."T" AS "t1" WHERE ("t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a")) AND ("t1"."v" IN (SELECT "t3"."v" FROM "default"."T" AS "t3" WHERE "t3"."b" = "t1"."b"));
 
 -- Nested correlated subqueries - not supported
 -- #[subquery-20]
@@ -72,19 +72,19 @@ SELECT "t1"."a" AS "a" FROM "default"."T" AS "t1" WHERE ("t1"."b" > (SELECT avg(
 
 -- Correlated with multiple references
 --#[subquery-21]
-SELECT "t1"."a" AS "a" FROM "default"."T" AS "t1" WHERE (SELECT sum("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE ("t2"."a" = "t1"."a") AND ("t2"."v" = "t1"."v")) > CAST(10 AS BIGINT);
+SELECT "t1"."a" FROM "default"."T" AS "t1" WHERE (SELECT sum("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE ("t2"."a" = "t1"."a") AND ("t2"."v" = "t1"."v")) > CAST(10 AS BIGINT);
 
 --#[subquery-exists-00]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."b" = ("T"."b" + 1));
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."b" = ("T"."b" + 1));
 
 --#[subquery-exists-01]
-SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE cardinality("T"."array") > 0;
+SELECT "T"."b" FROM "default"."T" AS "T" WHERE cardinality("T"."array") > 0;
 
 --#[subquery-fn-arg-call]
 SELECT ABS((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-fn-arg-coalesce]
-SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" >= COALESCE((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 0);
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" >= COALESCE((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 0);
 
 --#[subquery-fn-arg-nullif]
 SELECT NULLIF("t"."b", (SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
@@ -105,13 +105,13 @@ SELECT NULLIF(COALESCE((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 
 SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-in-bag]
-SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" AS "b" FROM "default"."T" AS "u");
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" FROM "default"."T" AS "u");
 
 --#[subquery-not-in-bag]
-SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" <> (SELECT "u"."b" AS "b" FROM "default"."T" AS "u");
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" <> (SELECT "u"."b" FROM "default"."T" AS "u");
 
 --#[subquery-in-array]
-SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" AS "b" FROM "default"."T" AS "u");
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" FROM "default"."T" AS "u");
 
 -- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
 --#[subquery-in-bag-select-value]
@@ -177,4 +177,4 @@ SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" 
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 
 --#[subquery-in-list]
-SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" IN ((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 1);
+SELECT "t"."b" FROM "default"."T" AS "t" WHERE "t"."b" IN ((SELECT max("u"."b") AS "_1" FROM "default"."T" AS "u"), 1);
