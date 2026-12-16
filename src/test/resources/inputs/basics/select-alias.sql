@@ -41,5 +41,9 @@ SELECT t1.a, t2.a FROM T AS t1, T AS t2;
 SELECT t.a[0].field_x AS field_x FROM EXCLUDE_T_NESTED_LIST AS t;
 
 --#[select-alias-10]
--- a mixed-case field step on an open value prints unquoted on Trino, so it keeps its alias there
+-- a mixed-case regular field step on an open value prints unquoted, so it keeps its alias on Redshift and DuckDB
 SELECT T.col_any.MdsDate AS "MdsDate" FROM T_ALL_TYPES AS T;
+
+--#[select-alias-11]
+-- a CAST over a nested field keeps the field's name on Redshift only
+SELECT CAST(T.col_struct_simple.level1_col_int AS INT8) AS level1_col_int FROM T_ALL_TYPES AS T;

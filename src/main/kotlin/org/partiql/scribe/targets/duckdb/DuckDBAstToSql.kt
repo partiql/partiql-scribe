@@ -40,10 +40,12 @@ import java.math.BigDecimal
  */
 public open class DuckDBAstToSql(context: ScribeContext) : AstToSql(context) {
     /**
-     * DuckDB names a variable or a path of field steps after its last part (a top-level column after its name in the
-     * table) and anything else after its text. See `docs/targets/duckdb.adoc`.
+     * DuckDB names a nested field path after its last part, as written, a top-level column after the name stored in
+     * the table (whose case can differ from the query's), and anything else after its text. A mixed-case regular name
+     * also keeps its alias. See `docs/targets/duckdb.adoc`.
      */
-    override val columnNaming: ColumnNaming = ColumnNaming()
+    override val columnNaming: ColumnNaming = ColumnNaming(foldsRegular = true, topLevelFromTable = true)
+
     override val jsonArrayType: String = "JSON[]"
 
     private val listener = context.getProblemListener()

@@ -49,6 +49,11 @@ internal class ColumnNaming(
     val stringSubscript: Boolean = false,
     /** A regular (unquoted) identifier can be folded to lower case, so only a lower-case one has a known name. */
     val foldsRegular: Boolean = false,
+    /**
+     * A top-level column (a variable, or one field step on a variable) is named after the name stored in the table,
+     * whose case can differ from the query's, so its name isn't known.
+     */
+    val topLevelFromTable: Boolean = false,
 )
 
 /**
@@ -56,6 +61,7 @@ internal class ColumnNaming(
  * generates the name, names it after the expression's text, or the name isn't known.
  */
 internal fun Expr.unaliasedColumnName(naming: ColumnNaming): String? {
+    if (naming.topLevelFromTable && (this is ExprVarRef || (this is ExprPath && steps.size <= 1))) return null
     val name: Identifier.Simple =
         when (this) {
             is ExprVarRef -> identifier.identifier

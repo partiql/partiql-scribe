@@ -30,3 +30,6 @@ SELECT `t`.`a`[0].`field_x` AS `field_x` FROM `default`.`EXCLUDE_T_NESTED_LIST` 
 
 --#[select-alias-10]
 SELECT `T`.`col_any`.`MdsDate` FROM `default`.`T_ALL_TYPES` AS `T`;
+
+--#[select-alias-11]
+SELECT CAST(`T`.`col_struct_simple`.`level1_col_int` AS BIGINT) AS `level1_col_int` FROM `default`.`T_ALL_TYPES` AS `T`;

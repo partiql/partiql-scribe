@@ -27,3 +27,8 @@ SELECT "t1"."a", "t2"."a" FROM "default"."T" AS "t1" INNER JOIN "default"."T" AS
 
 --#[select-alias-09]
 SELECT "t"."a"[1]."field_x" AS "field_x" FROM "default"."EXCLUDE_T_NESTED_LIST" AS "t";
+
+--#[select-alias-11]
+SELECT CAST("T"."col_struct_simple"."level1_col_int" AS BIGINT) AS "level1_col_int" FROM "default"."T_ALL_TYPES" AS "T";
+
+-- --#[select-alias-10] skipped: Trino rejects a path on an open value ("Trino path expression must be on a ROW or MAP type, found DYNAMIC")

@@ -56,6 +56,14 @@ class UnaliasedColumnNameTest {
     }
 
     @Test
+    fun topLevelFromTable() {
+        val fromTable = ColumnNaming(topLevelFromTable = true)
+        assertNull(v("a").unaliasedColumnName(fromTable))
+        assertNull(exprPath(v("t"), listOf(field("a"))).unaliasedColumnName(fromTable))
+        assertEquals("Cd", exprPath(v("t"), listOf(field("s"), field("Cd"))).unaliasedColumnName(fromTable))
+    }
+
+    @Test
     fun regularIdentifiers() {
         assertEquals("MdsDate", exprPath(v("t"), listOf(regularField("MdsDate"))).unaliasedColumnName(plain))
         assertNull(exprPath(v("t"), listOf(regularField("MdsDate"))).unaliasedColumnName(folding))

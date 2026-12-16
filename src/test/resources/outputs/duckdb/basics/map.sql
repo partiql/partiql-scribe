@@ -36,11 +36,11 @@ SELECT MAP(ARRAY["T"."col_int32" + 1], ARRAY["T"."col_string"]) AS "_1" FROM "de
 
 --#[map-07]
 -- Select map alongside other columns
-SELECT "T"."col_int32", "T"."col_string", "T"."col_map_str_key" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_int32" AS "col_int32", "T"."col_string" AS "col_string", "T"."col_map_str_key" AS "col_map_str_key" FROM "default"."T_ALL_TYPES" AS "T";
 
 --#[map-08]
 -- Select map column with float key type
-SELECT "T"."col_map_float_key" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT "T"."col_map_float_key" AS "col_map_float_key" FROM "default"."T_ALL_TYPES" AS "T";
 
 -- ----------------------------------------
 --  Bracket notation lookup
@@ -144,15 +144,15 @@ SELECT map_extract_value("T"."col_map_float_key", CAST(1.0 AS DOUBLE)) AS "_1" F
 
 --#[map-31]
 -- Filter with map lookup comparison
-SELECT "T"."col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_map_str_key"['a'] > 10;
+SELECT "T"."col_int32" AS "col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE "T"."col_map_str_key"['a'] > 10;
 
 --#[map-32]
 -- Filter with map_contains_key
-SELECT "T"."col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE map_contains("T"."col_map_str_key", 'a');
+SELECT "T"."col_int32" AS "col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE map_contains("T"."col_map_str_key", 'a');
 
 --#[map-33]
 -- Filter with map size
-SELECT "T"."col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE cardinality("T"."col_map_str_key") > 0;
+SELECT "T"."col_int32" AS "col_int32" FROM "default"."T_ALL_TYPES" AS "T" WHERE cardinality("T"."col_map_str_key") > 0;
 
 -- ----------------------------------------
 --  Aggregation

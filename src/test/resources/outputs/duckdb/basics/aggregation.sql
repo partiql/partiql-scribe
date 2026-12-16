@@ -45,16 +45,16 @@ SELECT sum(DISTINCT "T"."b") AS "_1" FROM "default"."T" AS "T";
 SELECT count(1) AS "_1", sum("T"."b") AS "_2", avg("T"."b") AS "_3", min("T"."b") AS "_4", max("T"."b") AS "_5" FROM "default"."T" AS "T";
 
 --#[rel-aggregation-multiple-01]
-SELECT "T"."a", count(1) AS "_1", sum("T"."b") AS "_2", avg("T"."b") AS "_3" FROM "default"."T" AS "T" GROUP BY "T"."a";
+SELECT "T"."a" AS "a", count(1) AS "_1", sum("T"."b") AS "_2", avg("T"."b") AS "_3" FROM "default"."T" AS "T" GROUP BY "T"."a";
 
 --#[rel-aggregation-multiple-group-00]
-SELECT "T"."a", "T"."c", count(1) AS "_1" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
+SELECT "T"."a" AS "a", "T"."c" AS "c", count(1) AS "_1" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
 
 --#[rel-aggregation-multiple-group-01]
-SELECT "T"."a", "T"."c", sum("T"."b") AS "_1", avg("T"."b") AS "_2" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
+SELECT "T"."a" AS "a", "T"."c" AS "c", sum("T"."b") AS "_1", avg("T"."b") AS "_2" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
 
 --#[rel-aggregation-multiple-group-02]
-SELECT sum("T"."b") AS "_1", "T"."a", avg("T"."b") AS "_2", "T"."c" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
+SELECT sum("T"."b") AS "_1", "T"."a" AS "a", avg("T"."b") AS "_2", "T"."c" AS "c" FROM "default"."T" AS "T" GROUP BY "T"."a", "T"."c";
 
 --#[rel-aggregation-where-group-00]
-SELECT "T"."a", count(1) AS "_1" FROM "default"."T" AS "T" WHERE "T"."b" > 0 GROUP BY "T"."a";
+SELECT "T"."a" AS "a", count(1) AS "_1" FROM "default"."T" AS "T" WHERE "T"."b" > 0 GROUP BY "T"."a";

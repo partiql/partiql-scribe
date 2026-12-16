@@ -125,7 +125,7 @@ SELECT date_sub('day', TIMESTAMPTZ '2023-01-15 08:00:00+08:00', TIMESTAMPTZ '202
 SELECT timezone('UTC', current_timestamp) AS "u" FROM "default"."T" AS "T";
 
 --#[datetime-68]
-SELECT "T"."b" FROM "default"."T" AS "T" WHERE "T"."timestamp_1" > date_add(CAST(timezone('UTC', current_timestamp) AS TIMESTAMP), to_days(-30));
+SELECT "T"."b" AS "b" FROM "default"."T" AS "T" WHERE "T"."timestamp_1" > date_add(CAST(timezone('UTC', current_timestamp) AS TIMESTAMP), to_days(-30));
 
 --#[datetime-69]
 SELECT date_add("T"."timestamp_1", to_days("T"."b")) AS "d" FROM "default"."T" AS "T";
