@@ -208,7 +208,8 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
      * `x IN ((SELECT ...))`, a list with one scalar subquery, reads as `x IN (SELECT ...)` in most SQL grammars (and in
      * PartiQL), a set of rows rather than one value. `x IN (e)` means `x = e`, so a one-element row value, or a bag on a
      * target that prints it as a list ([bagPrintsAsList]), prints as `x = (SELECT ...)` (`<>` for `NOT IN`). A
-     * collection subquery can't reach here on the SQL targets: [RexConverter] rejects one as a bag or array element.
+     * collection subquery can't reach here on the SQL targets: [RexConverter] rejects one as a bag or array element. On
+     * PartiQL, `x = (SELECT VALUE ...)` compares `x` with the collection, as the one-element `IN` does.
      */
     override fun visitExprInCollection(
         node: ExprInCollection,

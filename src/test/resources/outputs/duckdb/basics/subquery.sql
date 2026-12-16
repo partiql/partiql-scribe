@@ -134,6 +134,21 @@ SELECT "t"."b" AS "b" FROM "default"."T" AS "t" WHERE "t"."b" = (SELECT "u"."b" 
 --#[subquery-case-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as a CASE operand is not supported"}];
 
+--#[subquery-in-left-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the left operand of IN is not supported"}];
+
+--#[subquery-in-left-union]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the left operand of IN is not supported"}];
+
+--#[subquery-eq-union]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an operand of = is not supported"}];
+
+--#[subquery-in-array-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an element of an array is not supported"}];
+
+--#[subquery-struct-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as a struct field value is not supported"}];
+
 --#[subquery-fn-arg-size]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 

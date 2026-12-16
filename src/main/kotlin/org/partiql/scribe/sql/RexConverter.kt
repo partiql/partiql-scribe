@@ -176,8 +176,12 @@ public class Locals(
     }
 }
 
-/** Calls whose subquery argument SQL reads as a set of rows, not as a scalar subquery. */
-private val COLLECTION_SUBQUERY_CALLS = setOf("in_collection", "sql_in_collection", "exists")
+/** The cast targets [RexConverter.visitCast] prints as the operand itself. */
+private val TRANSPARENT_CASTS = setOf(PType.DYNAMIC, PType.BAG)
+
+/** The comparison functions by name, without [HIDDEN_FN_PREFIX], and the operator a user writes for each. */
+private val OPERATOR_SYMBOLS =
+    mapOf("eq" to "=", "ne" to "<>", "lt" to "<", "lte" to "<=", "gt" to ">", "gte" to ">=", "between" to "BETWEEN")
 
 /** The comparison functions and operators, by name without [HIDDEN_FN_PREFIX]. */
 private val COMPARISONS = setOf("eq", "ne", "lt", "lte", "gt", "gte", "between", "in_collection", "sql_in_collection")
@@ -305,21 +309,28 @@ public open class RexConverter(
     /**
      * A subquery that returns a collection (a [RexSelect], such as the argument of `SIZE` or a `COLL_*` aggregate) as
      * the argument of a call prints as `f((SELECT ...))`. SQL reads that as a scalar subquery, which would change what
-     * the call computes, so it's an error unless [collectionSubqueryArguments] is set, except for `IN` and `EXISTS`,
-     * which SQL reads as a set. Every call and dispatch conversion runs this check.
+     * the call computes, so it's an error unless [collectionSubqueryArguments] is set. The right side of `IN` and the
+     * argument of `EXISTS` are the exceptions, which SQL reads as a set; the left side of `IN` is a scalar position.
+     * Every call and dispatch conversion runs this check.
      */
     internal fun rejectCollectionSubqueryArgument(
         function: String,
         args: List<Rex>,
     ) {
         val name = function.removePrefix(HIDDEN_FN_PREFIX)
-        if (name in COLLECTION_SUBQUERY_CALLS) return
-        rejectCollectionSubquery("an argument of ${name.uppercase()}", args)
+        when (name) {
+            "in_collection", "sql_in_collection" -> rejectCollectionSubquery("the left operand of IN", args.take(1))
+            "exists" -> {}
+            else -> {
+                val position = OPERATOR_SYMBOLS[name]?.let { "an operand of $it" } ?: "an argument of ${name.uppercase()}"
+                rejectCollectionSubquery(position, args)
+            }
+        }
     }
 
     /**
-     * The planner makes a subquery in a scalar position (a bag or array element, a `CASE`, `CAST`, `COALESCE` or `NULLIF`
-     * operand, or a struct or map value) a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set operation
+     * The planner makes a subquery in a scalar position (an operator operand, a bag or array element, a `CASE`, `CAST`,
+     * `COALESCE` or `NULLIF` operand, or a struct or map value) a scalar subquery only for a SQL `SELECT`; a `SELECT VALUE` or set operation
      * stays a collection ([RexSelect]). It prints as `(SELECT ...)`, which a SQL target reads as a scalar subquery, so
      * it's an error there unless [collectionSubqueryArguments] is set. [where] names the position in the message.
      */
@@ -331,8 +342,16 @@ public open class RexConverter(
         unsupported("A subquery that returns a collection as $where is not supported")
     }
 
-    /** A subquery that returns a collection, other than a reference to a recursive WITH list element. */
-    private fun isCollectionSubquery(rex: Rex): Boolean = rex is RexSelect && rex.input !is RelRecursiveUnion
+    /**
+     * A subquery that returns a collection, other than a reference to a recursive WITH list element. A cast to DYNAMIC
+     * or BAG, such as the one the planner puts around a comparison operand, prints as its operand, so it's looked through.
+     */
+    private fun isCollectionSubquery(rex: Rex): Boolean =
+        when (rex) {
+            is RexSelect -> rex.input !is RelRecursiveUnion
+            is RexCast -> rex.target.code() in TRANSPARENT_CASTS && isCollectionSubquery(rex.operand)
+            else -> false
+        }
 
     /** How many SQL/JSON operators enclose the one being converted. */
     private var jsonNesting = 0

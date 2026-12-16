@@ -147,6 +147,21 @@ SELECT NULLIF("t"['b'], (SELECT VALUE "u"['b'] FROM "default"."T" AS "u")) AS "x
 --#[subquery-case-select-value]
 SELECT CASE WHEN "t"['b'] > 0 THEN (SELECT VALUE "u"['b'] FROM "default"."T" AS "u") ELSE 0 END AS "x" FROM "default"."T" AS "t";
 
+--#[subquery-in-left-select-value]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE (SELECT VALUE "u"['b'] FROM "default"."T" AS "u") IN <<1, 2>>;
+
+--#[subquery-in-left-union]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE ((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u") UNION DISTINCT (SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")) IN <<1, 2>>;
+
+--#[subquery-eq-union]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] = ((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u") UNION DISTINCT (SELECT "u"['b'] AS "b" FROM "default"."T" AS "u"));
+
+--#[subquery-in-array-select-value]
+SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] = (SELECT VALUE "u"['b'] FROM "default"."T" AS "u");
+
+--#[subquery-struct-select-value]
+SELECT {'k': (SELECT VALUE "u"['b'] FROM "default"."T" AS "u")} AS "x" FROM "default"."T" AS "t";
+
 --#[subquery-fn-arg-size]
 SELECT "size"((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
 

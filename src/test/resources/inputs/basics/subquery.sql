@@ -154,6 +154,23 @@ SELECT NULLIF(t.b, (SELECT VALUE u.b FROM T AS u)) AS x FROM T AS t;
 --#[subquery-case-select-value]
 SELECT CASE WHEN t.b > 0 THEN (SELECT VALUE u.b FROM T AS u) ELSE 0 END AS x FROM T AS t;
 
+--#[subquery-in-left-select-value]
+-- The left side of IN is a scalar position, so a collection there is rejected on the SQL targets
+SELECT t.b FROM T AS t WHERE (SELECT VALUE u.b FROM T AS u) IN <<1, 2>>;
+
+--#[subquery-in-left-union]
+SELECT t.b FROM T AS t WHERE (SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u) IN <<1, 2>>;
+
+--#[subquery-eq-union]
+-- A comparison operand is a scalar position too
+SELECT t.b FROM T AS t WHERE t.b = (SELECT u.b FROM T AS u UNION SELECT u.b FROM T AS u);
+
+--#[subquery-in-array-select-value]
+SELECT t.b FROM T AS t WHERE t.b IN [(SELECT VALUE u.b FROM T AS u)];
+
+--#[subquery-struct-select-value]
+SELECT {'k': (SELECT VALUE u.b FROM T AS u)} AS x FROM T AS t;
+
 --#[subquery-fn-arg-size]
 -- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
 -- scalar subquery, so the SQL targets reject it; PartiQL keeps it.
