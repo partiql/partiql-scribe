@@ -88,5 +88,10 @@ SELECT b, COUNT(*) AS n, b IN T."array" AS r FROM T GROUP BY b, T."array";
 SELECT b FROM T ORDER BY b IN T."array";
 
 --#[in-24]
--- Array membership against an array expression that is not a column
+-- Array membership against an array expression that is not a column. Before, this shape lost the NULL result for a
+-- null element.
 SELECT b IN COALESCE(T."array", T."array") AS r FROM T;
+
+--#[in-25]
+-- Array membership against an array expression that holds another membership check keeps one array_contains
+SELECT b IN CASE WHEN b IN T."array" THEN T."array" ELSE T."array" END AS r FROM T;

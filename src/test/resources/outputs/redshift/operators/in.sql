@@ -67,3 +67,6 @@ SELECT "T"."b" FROM "default"."T" AS "T" ORDER BY CASE WHEN get_array_length("T"
 
 --#[in-24]
 SELECT CASE WHEN get_array_length(COALESCE("T"."array", "T"."array")) = 0 THEN false WHEN "T"."b" IS NULL OR COALESCE("T"."array", "T"."array") IS NULL THEN NULL WHEN array_contains(COALESCE("T"."array", "T"."array"), "T"."b") THEN true WHEN array_contains(COALESCE("T"."array", "T"."array"), NULL) THEN NULL ELSE false END AS "r" FROM "default"."T" AS "T";
+
+--#[in-25]
+SELECT array_contains(CASE WHEN CASE WHEN get_array_length("T"."array") = 0 THEN false WHEN "T"."b" IS NULL OR "T"."array" IS NULL THEN NULL WHEN array_contains("T"."array", "T"."b") THEN true WHEN array_contains("T"."array", NULL) THEN NULL ELSE false END THEN "T"."array" ELSE "T"."array" END, "T"."b") AS "r" FROM "default"."T" AS "T";
