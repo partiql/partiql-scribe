@@ -35,3 +35,7 @@ SELECT t."a""b", t."c`d", t."s""t"."u""v" FROM T_QUOTED_FIELDS AS t;
 --#[select-alias-08]
 -- the same column name from two tables: both items keep the name a, with or without the alias
 SELECT t1.a, t2.a FROM T AS t1, T AS t2;
+
+--#[select-alias-09]
+-- a field after an index is named after the path text on Spark and gets a generated name on Trino, so it keeps its alias
+SELECT t.a[0].field_x AS field_x FROM EXCLUDE_T_NESTED_LIST AS t;

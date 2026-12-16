@@ -29,7 +29,7 @@ import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeStringLiteral
-import org.partiql.scribe.sql.utils.inferredAlias
+import org.partiql.scribe.sql.utils.fieldPathName
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import org.partiql.scribe.sql.utils.type
@@ -54,11 +54,10 @@ public open class SparkAstToSql(context: ScribeContext) : AstToSql(context) {
     override fun formatIdentifier(node: Identifier.Simple): String = quoted(node.text)
 
     /**
-     * Spark names a column after the last part of a variable or field path, as written. A subscript `t.m['k']` is
-     * named `m[k]`, and a `CAST` keeps its operand's name only when the operand is a top-level column (not for a
-     * nested field such as `CAST(t.s.b AS BIGINT)`), so those keep their alias.
+     * Spark names a column after the last part of a variable or field path, as written, and anything else after its
+     * text, so every `CAST`, subscript and expression keeps its alias. See [fieldPathName].
      */
-    override fun outputColumnName(expr: Expr): String? = expr.inferredAlias(throughCast = false, elementKey = false)
+    override fun outputColumnName(expr: Expr): String? = expr.fieldPathName()
 
     /**
      * Spark reads `\` as an escape in string literals (by default,

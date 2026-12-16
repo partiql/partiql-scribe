@@ -27,17 +27,17 @@ import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.AstToSql
 import org.partiql.scribe.sql.utils.concat
-import org.partiql.scribe.sql.utils.inferredAlias
+import org.partiql.scribe.sql.utils.fieldPathName
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import java.math.BigDecimal
 
 public open class TrinoAstToSql(context: ScribeContext) : AstToSql(context) {
     /**
-     * Trino names a column after the last part of a variable or field path, as written. It generates a name such as
-     * `_col0` for a `CAST`, a subscript `t.m['k']` and any other expression, so those keep their alias.
+     * Trino names a column after the last part of a variable or field path, as written, and generates `_colN` for
+     * anything else. See [fieldPathName].
      */
-    override fun outputColumnName(expr: Expr): String? = expr.inferredAlias(throughCast = false, elementKey = false)
+    override fun outputColumnName(expr: Expr): String? = expr.fieldPathName()
 
     override val jsonArrayType: String = "ARRAY(JSON)"
 

@@ -176,4 +176,4 @@ SELECT NAMED_STRUCT('x', `T`.`col_struct_simple`.`level1_col_int`, 'y', `T`.`col
 
 --#[struct-32]
 -- Access nested field from a constructed nested struct
-SELECT NAMED_STRUCT('outer', NAMED_STRUCT('inner_val', `T`.`col_struct_nested`.`level1_col_struct`.`level2_col_int`)).`outer`.`inner_val` FROM `default`.`T_ALL_TYPES` AS `T`;
+SELECT NAMED_STRUCT('outer', NAMED_STRUCT('inner_val', `T`.`col_struct_nested`.`level1_col_struct`.`level2_col_int`)).`outer`.`inner_val` AS `inner_val` FROM `default`.`T_ALL_TYPES` AS `T`;

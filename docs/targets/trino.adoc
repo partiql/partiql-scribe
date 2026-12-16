@@ -285,3 +285,7 @@ A subquery that returns a collection in one of these positions is an `UNSUPPORTE
 `IN (SELECT ...)` and `EXISTS (SELECT ...)` aren't affected, since SQL reads their subquery as a set of rows.
 
 An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.
+
+== SELECT item aliases
+
+A SELECT item prints its `AS` alias only when Trino would give the column a different name without it. Trino names a variable or a path of field steps after its last part, as written, so `"T"."a" AS "a"` prints as `"T"."a"`. Any other item keeps its alias: Trino generates a name such as `_col0` for a `CAST`, a subscript (`"t"."a"[1]."x"`, `"t"."m"['k']`) or an expression. Checked on Athena engine version 3.

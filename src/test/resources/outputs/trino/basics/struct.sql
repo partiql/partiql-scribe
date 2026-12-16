@@ -176,4 +176,4 @@ SELECT CAST(ROW("T"."col_struct_simple"."level1_col_int", "T"."col_struct_simple
 
 --#[struct-32]
 -- Access nested field from a constructed nested struct
-SELECT CAST(ROW(CAST(ROW("T"."col_struct_nested"."level1_col_struct"."level2_col_int") AS ROW("inner_val" INTEGER))) AS ROW("outer" ROW("inner_val" INTEGER)))."outer"."inner_val" FROM "default"."T_ALL_TYPES" AS "T";
+SELECT CAST(ROW(CAST(ROW("T"."col_struct_nested"."level1_col_struct"."level2_col_int") AS ROW("inner_val" INTEGER))) AS ROW("outer" ROW("inner_val" INTEGER)))."outer"."inner_val" AS "inner_val" FROM "default"."T_ALL_TYPES" AS "T";

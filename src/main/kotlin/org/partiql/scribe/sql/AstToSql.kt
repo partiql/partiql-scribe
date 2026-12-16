@@ -162,9 +162,10 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     /**
      * Returns the name the target engine gives a SELECT item [expr] that has no `AS` alias, or null if the engine
      * generates the name or this printer doesn't know it. An item whose alias equals this name prints without the
-     * alias, which keeps the output short for a wide `SELECT *`. The default keeps every alias.
+     * alias, which keeps the output short for a wide `SELECT *`. A wrong non-null name changes the output column's
+     * name, so return null unless the engine's naming is known. The default keeps every alias.
      */
-    protected open fun outputColumnName(expr: Expr): String? = null
+    internal open fun outputColumnName(expr: Expr): String? = null
 
     override fun visitFromExpr(
         node: FromExpr,
