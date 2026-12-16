@@ -108,7 +108,7 @@ SELECT COALESCE(EXISTS (SELECT 1 AS `_1` FROM `default`.`T` AS `u`), false) AS `
 SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` IN ((SELECT `u`.`b` AS `b` FROM `default`.`T` AS `u`));
 
 --#[subquery-fn-arg-size]
-[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of size is not supported"}];
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of SIZE is not supported"}];
 
 --#[subquery-in-list]
 SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` IN ((SELECT `max`(`u`.`b`) AS `_1` FROM `default`.`T` AS `u`), 1);

@@ -28,9 +28,6 @@ public open class SparkRexConverter(
     private val locals: Locals,
     private val context: ScribeContext,
 ) : RexConverter(transform, locals, context) {
-    // SQL reads `f((SELECT ...))` as a scalar subquery.
-    override val collectionSubqueryArguments: Boolean = false
-
     /**
      * Convert any plan string literals (i.e. [RexLit]s) that have a string value of [TRANSFORM_VAR] into an unquoted
      * string AST expr (i.e. [ExprVarRef]).

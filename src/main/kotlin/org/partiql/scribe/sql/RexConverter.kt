@@ -255,8 +255,8 @@ public open class RexConverter(
     ): Expr {
         hiddenJsonCall(rex)?.let { return it }
         rejectJsonComparison(rex)
-        rejectCollectionSubqueryArgument(rex)
         val fn = rex.function
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -294,22 +294,29 @@ public open class RexConverter(
     }
 
     /**
-     * Whether the target reads a parenthesized subquery argument, `f((SELECT ...))`, as a collection, as PartiQL does. A
-     * SQL target reads it as a scalar subquery (one row, one column), so it sets this to false.
+     * Whether the target reads a parenthesized subquery argument, `f((SELECT ...))`, as a collection. SQL reads it as a
+     * scalar subquery (one row, one column), so the default is false. A target whose language keeps it a collection,
+     * like PartiQL, sets this to true; an external target can opt in the same way.
      */
-    protected open val collectionSubqueryArguments: Boolean = true
+    protected open val collectionSubqueryArguments: Boolean = false
 
     /**
      * A subquery that returns a collection (a [RexSelect], such as the argument of `SIZE` or a `COLL_*` aggregate) as
-     * the argument of a call prints as `f((SELECT ...))`. A SQL target reads that as a scalar subquery, which would
-     * change what the call computes, so it's an error there, except for `IN` and `EXISTS`, which SQL reads as a set.
+     * the argument of a call prints as `f((SELECT ...))`. SQL reads that as a scalar subquery, which would change what
+     * the call computes, so it's an error unless [collectionSubqueryArguments] is set, except for `IN` and `EXISTS`,
+     * which SQL reads as a set. Every call and dispatch conversion runs this check.
      */
-    private fun rejectCollectionSubqueryArgument(rex: RexCall) {
+    internal fun rejectCollectionSubqueryArgument(
+        function: String,
+        args: List<Rex>,
+    ) {
         if (collectionSubqueryArguments) return
-        val name = rex.function.signature.name.removePrefix(HIDDEN_FN_PREFIX)
+        val name = function.removePrefix(HIDDEN_FN_PREFIX)
         if (name in COLLECTION_SUBQUERY_CALLS) return
-        val collection = rex.args.any { it is RexSelect && it.input !is RelRecursiveUnion }
-        if (collection) unsupported("A subquery that returns a collection as an argument of $name is not supported")
+        val collection = args.any { it is RexSelect && it.input !is RelRecursiveUnion }
+        if (collection) {
+            unsupported("A subquery that returns a collection as an argument of ${name.uppercase()} is not supported")
+        }
     }
 
     /** How many SQL/JSON operators enclose the one being converted. */
@@ -653,6 +660,7 @@ public open class RexConverter(
         ctx: Unit,
     ): Expr {
         val fn = rex.functions.first()
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }

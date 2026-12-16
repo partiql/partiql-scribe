@@ -35,7 +35,6 @@ import org.partiql.scribe.sql.utils.quoteIdentifier
  *  https://github.com/partiql/partiql-lang-kotlin/pull/2011); [identifierDelimiter] and [formatIdentifier] then
  *  become overrides of the upstream hook.
  */
-@Suppress("DEPRECATION") // SqlPrecedence is experimental.
 public abstract class AstToSql(public val context: ScribeContext) : SqlDialect() {
     private companion object {
         /**
@@ -52,6 +51,7 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
      * Inspect the rendered operand rather than its AST type, since paths and predicates can also start with a sign.
      * Reuse its blocks so target-specific rendering and the selected layout are preserved.
      */
+    @Suppress("DEPRECATION") // SqlPrecedence is experimental.
     override fun visitExprOperator(
         node: ExprOperator,
         tail: SqlBlock,
@@ -199,7 +199,7 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
      * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A subclass that
      * prints a call itself must pass `SCRIBE_MARKER_FN_*` calls to `super`.
      *
-     * The other markers are matched by a regular, unqualified name, as every marker is built. That keeps a scalar catalog
+     * Markers are matched by a regular, unqualified name, as every marker is built. That keeps a scalar catalog
      * function, whose name is delimited, from being read as one, but not an aggregate whose name has the marker prefix.
      */
     override fun visitExprCall(

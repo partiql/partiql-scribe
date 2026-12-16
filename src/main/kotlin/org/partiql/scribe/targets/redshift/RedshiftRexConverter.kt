@@ -43,9 +43,6 @@ public open class RedshiftRexConverter(
     private val locals: Locals,
     private val context: ScribeContext,
 ) : RexConverter(transform, locals, context) {
-    // SQL reads `f((SELECT ...))` as a scalar subquery.
-    override val collectionSubqueryArguments: Boolean = false
-
     // See https://docs.aws.amazon.com/redshift/latest/dg/r_correlated_subqueries.html.
     override val correlatedSubqueryWithWindowError: String =
         "Redshift does not support correlation references from within a subquery that contains a window function"
@@ -57,6 +54,7 @@ public open class RedshiftRexConverter(
         hiddenJsonCall(rex)?.let { return it }
         rejectJsonComparison(rex)
         val fn = rex.function
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
@@ -66,6 +64,7 @@ public open class RedshiftRexConverter(
         ctx: Unit,
     ): Expr {
         val fn = rex.functions.first()
+        rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(normalizeArgument(it), it.type.pType) }
         return transform.getFunction(rex.routineRef, fn.signature.name, args)
     }
