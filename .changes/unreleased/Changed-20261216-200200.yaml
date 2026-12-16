@@ -1,0 +1,5 @@
+kind: Changed
+body: "Spark target: an array index now prints as `get(array, i)`, which requires Spark 3.4 or later ([#286](https://github.com/partiql/partiql-scribe/issues/286))."
+time: 2026-12-16T20:02:00Z
+custom:
+  Author: XuechunHHH

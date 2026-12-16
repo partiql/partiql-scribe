@@ -103,7 +103,14 @@ A subquery that returns a collection in one of these positions is an `UNSUPPORTE
 
 An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.
 
+[#array-indexes]
+== Array indexes
+
+An array index prints as `get(array, i)`, which counts from 0 like PartiQL and gives NULL for a position the array doesn't have, including a negative one at run time, with ANSI mode on or off. `array[i]` fails for such a position in ANSI mode, the default in Spark 4. `get` also works after any expression, such as `+get(SPLIT(`T`.`c`, '\\|'), 1)+`. A `MAP` keeps `map[key]`, which gives NULL for a missing key in both modes.
+
+A negative or NULL index finds no element in PartiQL, and `get` gives NULL for it, so `x[-1]` prints as `get(x, -1)`. `get` requires Spark 3.4 or later. Checked on Spark 3.5.3 with ANSI mode off and on.
+
 [#select-item-aliases]
 == SELECT item aliases
 
-A SELECT item prints its `AS` alias only when Spark would give the column a different name without it, which keeps a wide `SELECT *` short. Spark names a variable, or a path of field steps on a variable, after its last part, as written, so `+`T`.`a` AS `a`+` prints as `+`T`.`a`+`. Every other item keeps its alias: Spark names a `CAST`, a subscript and any other expression after its text, such as `CAST(s.b AS BIGINT)`, `arr[0].b` or `m[k]`. Checked on Spark 3.5.3.
+A SELECT item prints its `AS` alias only when Spark would give the column a different name without it, which keeps a wide `SELECT *` short. Spark names a variable, or a path of field steps on a variable, after its last part, as written, so `+`T`.`a` AS `a`+` prints as `+`T`.`a`+`. Every other item keeps its alias: Spark names a `CAST`, a subscript and any other expression after its text, such as `CAST(s.b AS BIGINT)`, `get(arr, 0).b` or `m[k]`. Checked on Spark 3.5.3.

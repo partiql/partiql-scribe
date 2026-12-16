@@ -56,7 +56,7 @@ SELECT length("T"."c") AS "_1" FROM "default"."T" AS "T";
 SELECT length("T"."d"."e") AS "_1" FROM "default"."T" AS "T";
 
 --#[char-length-02]
-SELECT length("T_ALL_TYPES"."col_list_string"[2]) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";
+SELECT length(element_at("T_ALL_TYPES"."col_list_string", 2)) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";
 
 --#[replace-00]
 SELECT REPLACE("T"."c", 'a', 'b') AS "_1" FROM "default"."T" AS "T";
@@ -96,7 +96,7 @@ SELECT "lower"("T"."c") AS "_1" FROM "default"."T" AS "T";
 SELECT "lower"("T"."d"."e") AS "_1" FROM "default"."T" AS "T";
 
 --#[builtins-strings-lower-02]
-SELECT "lower"("T_ALL_TYPES"."col_list_string"[2]) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";
+SELECT "lower"(element_at("T_ALL_TYPES"."col_list_string", 2)) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";
 
 --#[builtins-strings-upper-00]
 SELECT "upper"("T"."c") AS "_1" FROM "default"."T" AS "T";
@@ -105,4 +105,4 @@ SELECT "upper"("T"."c") AS "_1" FROM "default"."T" AS "T";
 SELECT "upper"("T"."d"."e") AS "_1" FROM "default"."T" AS "T";
 
 --#[builtins-strings-upper-02]
-SELECT "upper"("T_ALL_TYPES"."col_list_string"[2]) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";
+SELECT "upper"(element_at("T_ALL_TYPES"."col_list_string", 2)) AS "_1" FROM "default"."T_ALL_TYPES" AS "T_ALL_TYPES";

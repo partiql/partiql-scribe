@@ -180,11 +180,11 @@ SELECT `o`.`a`, (SELECT `max`(`s`.`m`) AS `m` FROM (SELECT MAX(`t`.`b`) OVER () 
 
 -- Correlation in a path index
 --#[window-58]
-SELECT `o`.`a`, (SELECT `max`(`s`.`m`) AS `m` FROM (SELECT MAX(`t`.`b`) OVER () AS `m` FROM `default`.`T` AS `t` WHERE `t`.`array`[`o`.`b`] = 1) AS `s`) AS `m` FROM `default`.`T` AS `o`;
+SELECT `o`.`a`, (SELECT `max`(`s`.`m`) AS `m` FROM (SELECT MAX(`t`.`b`) OVER () AS `m` FROM `default`.`T` AS `t` WHERE `get`(`t`.`array`, `o`.`b`) = 1) AS `s`) AS `m` FROM `default`.`T` AS `o`;
 
 -- Literal array indexes in a window ORDER BY and below the window
 --#[window-59]
-SELECT `t`.`a`, ROW_NUMBER() OVER (ORDER BY `t`.`array`[0] ASC NULLS LAST) AS `n` FROM `default`.`T` AS `t` WHERE `t`.`array`[1] = 1;
+SELECT `t`.`a`, ROW_NUMBER() OVER (ORDER BY `get`(`t`.`array`, 0) ASC NULLS LAST) AS `n` FROM `default`.`T` AS `t` WHERE `get`(`t`.`array`, 1) = 1;
 
 -- Correlation in the ORDER BY of a subquery with a window
 --#[window-60]

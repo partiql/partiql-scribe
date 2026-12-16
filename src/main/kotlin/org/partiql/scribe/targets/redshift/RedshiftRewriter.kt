@@ -4,13 +4,16 @@ import org.partiql.plan.Operator
 import org.partiql.plan.OperatorRewriter
 import org.partiql.plan.rel.RelExclude
 import org.partiql.plan.rel.RelProject
+import org.partiql.plan.rex.RexPathIndex
 import org.partiql.plan.rex.RexPathKey
 import org.partiql.plan.rex.RexPathSymbol
 import org.partiql.plan.rex.RexStruct
 import org.partiql.plan.rex.RexVar
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.sql.utils.isMapLookup
 import org.partiql.scribe.sql.utils.isPathRex
+import org.partiql.scribe.sql.utils.literalArrayIndex
 import org.partiql.scribe.targets.redshift.utils.rewriteToObjectTransform
 import org.partiql.spi.types.PType
 
@@ -93,5 +96,18 @@ public open class RedshiftRewriter(context: ScribeContext) : OperatorRewriter<Sc
                 )
             }
         return RexStruct.create(newStructFields)
+    }
+
+    /**
+     * A NULL or negative literal index finds no element in PartiQL, and Redshift rejects it, so it is an error
+     * (see [literalArrayIndex]). A MAP is looked up by key and isn't checked.
+     */
+    override fun visitPathIndex(
+        rex: RexPathIndex,
+        ctx: ScribeContext,
+    ): Operator {
+        val visited = super.visitPathIndex(rex, ctx) as RexPathIndex
+        if (!visited.isMapLookup()) literalArrayIndex(visited.index, "Redshift", listener)
+        return visited
     }
 }
