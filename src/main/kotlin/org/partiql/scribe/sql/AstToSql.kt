@@ -12,11 +12,10 @@ import org.partiql.ast.expr.ExprOperator
 import org.partiql.ast.expr.PathStep
 import org.partiql.ast.sql.SqlBlock
 import org.partiql.ast.sql.SqlDialect
+import org.partiql.ast.sql.SqlPrecedence
 import org.partiql.scribe.MARKER_EXISTS
 import org.partiql.scribe.MARKER_JSON_ARRAY
-import org.partiql.scribe.MARKER_PARENS
 import org.partiql.scribe.MARKER_TRY_CAST
-import org.partiql.scribe.SCALAR_SUBQUERY_FN
 import org.partiql.scribe.SCRIBE_MARKER_FN_PREFIX
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -35,10 +34,8 @@ import org.partiql.scribe.sql.utils.quoteIdentifier
  *  (https://github.com/partiql/partiql-lang-kotlin/issues/2005, https://github.com/partiql/partiql-lang-kotlin/pull/2003,
  *  https://github.com/partiql/partiql-lang-kotlin/pull/2011); [identifierDelimiter] and [formatIdentifier] then
  *  become overrides of the upstream hook.
- *
- * TODO: drop [MARKER_PARENS] once partiql-lang-kotlin's [SqlDialect] prints a subquery in an argument list (calls,
- *  aggregates, window functions, COALESCE, NULLIF and row values) with its parentheses (#242).
  */
+@Suppress("DEPRECATION") // SqlPrecedence is experimental.
 public abstract class AstToSql(public val context: ScribeContext) : SqlDialect() {
     private companion object {
         /**
@@ -59,7 +56,11 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         node: ExprOperator,
         tail: SqlBlock,
     ): SqlBlock {
-        if (node.lhs != null || (node.symbol != "+" && node.symbol != "-")) {
+        // A non-primary operand is wrapped by the base dialect's precedence rules, so only a primary operand, whose
+        // rendered text could still start with a sign, needs the check below.
+        if (node.lhs != null || (node.symbol != "+" && node.symbol != "-") ||
+            SqlPrecedence.of(node.rhs) < SqlPrecedence.PRIMARY
+        ) {
             return super.visitExprOperator(node, tail)
         }
         val operand = SqlBlock.none()
@@ -195,9 +196,8 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
     }
 
     /**
-     * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A scalar subquery
-     * arrives as a [SCALAR_SUBQUERY_FN] call and prints as `(<subquery>)` (#242). A subclass that prints a call itself
-     * must pass `SCRIBE_MARKER_FN_*` calls to `super`.
+     * Strip the marker prefix from function calls so the rendered SQL uses the real function name. A subclass that
+     * prints a call itself must pass `SCRIBE_MARKER_FN_*` calls to `super`.
      *
      * The other markers are matched by a regular, unqualified name, as every marker is built. That keeps a scalar catalog
      * function, whose name is delimited, from being read as one, but not an aggregate whose name has the marker prefix.
@@ -207,9 +207,6 @@ public abstract class AstToSql(public val context: ScribeContext) : SqlDialect()
         tail: SqlBlock,
     ): SqlBlock {
         val fn = node.function
-        if (fn === SCALAR_SUBQUERY_FN) {
-            return visitExpr(singleArg(node, MARKER_PARENS), tail concat "(") concat ")"
-        }
         val fnName = fn.identifier.getText()
         val isMarker = fn.identifier.isRegular && !fn.hasQualifier() && fnName.startsWith(markerPrefix)
         if (isMarker && fnName == MARKER_EXISTS) {

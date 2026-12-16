@@ -123,7 +123,8 @@ SELECT COALESCE(EXISTS (SELECT 1 FROM T AS u), false) AS x FROM T AS t;
 SELECT t.b FROM T AS t WHERE t.b IN <<(SELECT u.b FROM T AS u)>>;
 
 --#[subquery-fn-arg-size]
--- SIZE takes a collection, so its subquery argument isn't a scalar subquery and keeps its SQL
+-- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
+-- scalar subquery, so the SQL targets reject it; PartiQL keeps it.
 SELECT SIZE((SELECT u.b FROM T AS u)) AS x FROM T AS t;
 
 --#[subquery-in-list]

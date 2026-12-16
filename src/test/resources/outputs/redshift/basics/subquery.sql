@@ -64,7 +64,7 @@ SELECT "t1"."a", (SELECT max("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE 
 
 -- Multiple correlated subqueries
 --#[subquery-19]
-SELECT "t1"."a" FROM "default"."T" AS "t1" WHERE ("t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a")) AND "t1"."v" IN (SELECT "t3"."v" FROM "default"."T" AS "t3" WHERE "t3"."b" = "t1"."b");
+SELECT "t1"."a" FROM "default"."T" AS "t1" WHERE ("t1"."b" > (SELECT avg("t2"."b") AS "_1" FROM "default"."T" AS "t2" WHERE "t2"."a" = "t1"."a")) AND ("t1"."v" IN (SELECT "t3"."v" FROM "default"."T" AS "t3" WHERE "t3"."b" = "t1"."b"));
 
 -- Nested correlated subqueries
 --#[subquery-20]

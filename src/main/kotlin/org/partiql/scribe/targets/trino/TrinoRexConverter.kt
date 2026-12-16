@@ -22,6 +22,9 @@ public open class TrinoRexConverter(
     private val locals: Locals,
     private val context: ScribeContext,
 ) : RexConverter(transform, locals, context) {
+    // SQL reads `f((SELECT ...))` as a scalar subquery.
+    override val collectionSubqueryArguments: Boolean = false
+
     override val correlatedSubqueryWithWindowError: String =
         "Trino does not support window functions in a correlated subquery"
 

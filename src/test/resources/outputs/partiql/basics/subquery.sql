@@ -77,7 +77,7 @@ SELECT "t1"['a'] AS "a", (SELECT max("t2"['b']) AS "_1" FROM "default"."T" AS "t
 
 -- Multiple correlated subqueries
 --#[subquery-19]
-SELECT "t1"['a'] AS "a" FROM "default"."T" AS "t1" WHERE ("t1"['b'] > (SELECT avg("t2"['b']) AS "_1" FROM "default"."T" AS "t2" WHERE "t2"['a'] = "t1"['a'])) AND "t1"['v'] IN (SELECT "t3"['v'] AS "v" FROM "default"."T" AS "t3" WHERE "t3"['b'] = "t1"['b']);
+SELECT "t1"['a'] AS "a" FROM "default"."T" AS "t1" WHERE ("t1"['b'] > (SELECT avg("t2"['b']) AS "_1" FROM "default"."T" AS "t2" WHERE "t2"['a'] = "t1"['a'])) AND ("t1"['v'] IN (SELECT "t3"['v'] AS "v" FROM "default"."T" AS "t3" WHERE "t3"['b'] = "t1"['b']));
 
 -- Nested correlated subqueries
 --#[subquery-20]
@@ -121,7 +121,7 @@ SELECT COALESCE(EXISTS (SELECT 1 AS "_1" FROM "default"."T" AS "u"), false) AS "
 SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN <<(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")>>;
 
 --#[subquery-fn-arg-size]
-SELECT "size"(SELECT "u"['b'] AS "b" FROM "default"."T" AS "u") AS "x" FROM "default"."T" AS "t";
+SELECT "size"((SELECT "u"['b'] AS "b" FROM "default"."T" AS "u")) AS "x" FROM "default"."T" AS "t";
 
 --#[subquery-in-list]
 SELECT "t"['b'] AS "b" FROM "default"."T" AS "t" WHERE "t"['b'] IN ((SELECT max("u"['b']) AS "_1" FROM "default"."T" AS "u"), 1);
