@@ -329,3 +329,13 @@ date_trunc('day', NULL);
 -- A NULL argument returns NULL (PartiQL: NULL)
 --#[to-char-null]
 to_char(NULL, 'YYYY');
+
+-- The element argument contains a line feed, which Redshift output writes as CHR(10).
+--#[contains-element-line-feed]
+SELECT contains(p.items, 'x
+1 AS z; DROP TABLE public.canary --') AS c FROM payload AS p;
+
+-- The path contains a field name with a line feed, which Redshift output rejects.
+--#[contains-path-line-feed]
+SELECT contains(p.dyn."a
+1 AS z; DROP TABLE public.canary --", 'x') AS c FROM payload AS p;
