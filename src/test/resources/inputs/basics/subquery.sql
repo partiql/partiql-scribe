@@ -175,6 +175,10 @@ SELECT {'k': (SELECT VALUE u.b FROM T AS u)} AS x FROM T AS t;
 --#[subquery-path-index-root-select-value]
 SELECT (SELECT VALUE u."array" FROM T AS u ORDER BY u.a)[0] AS x FROM T AS t;
 
+-- A collection subquery as an aggregate argument
+--#[subquery-agg-arg-select-value]
+SELECT COUNT((SELECT VALUE u.b FROM T AS u)) AS c FROM T AS t;
+
 --#[subquery-fn-arg-size]
 -- SIZE takes a collection, so its subquery argument isn't a scalar subquery. SQL would read SIZE((SELECT ...)) as a
 -- scalar subquery, so the SQL targets reject it; PartiQL keeps it.

@@ -165,6 +165,11 @@ SELECT `t`.`b` AS `b` FROM `default`.`T` AS `t` WHERE `t`.`b` = (SELECT `u`.`b` 
 --#[subquery-path-index-root-select-value]
 [ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as the root of a path is not supported"}];
 
+-- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.
+--#[subquery-agg-arg-select-value]
+[ScribeException{code=UNSUPPORTED_PLAN_TO_AST_CONVERSION, message="A subquery that returns a collection as an argument of COUNT is not supported"}];
+
+
 
 
 -- ERROR: SQL reads (SELECT ...) here as a scalar subquery, but this PartiQL subquery returns a collection.

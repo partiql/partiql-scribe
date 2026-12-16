@@ -322,7 +322,8 @@ public open class RexConverter(
      * the argument of a call prints as `f((SELECT ...))`. SQL reads that as a scalar subquery, which would change what
      * the call computes, so it's an error unless [collectionSubqueryArguments] is set. The right side of `IN` and the
      * argument of `EXISTS` are the exceptions, which SQL reads as a set; the left side of `IN` is a scalar position.
-     * Every call and dispatch conversion runs this check.
+     * Every call, dispatch and aggregate conversion runs this check. The planner rejects a subquery in a window
+     * function argument, so aggregate window functions don't need it.
      */
     internal fun rejectCollectionSubqueryArgument(
         function: String,

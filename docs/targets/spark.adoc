@@ -97,7 +97,7 @@ A scalar subquery as a function argument or a list element prints with its paren
 A subquery that returns a collection in one of these positions is an `UNSUPPORTED_PLAN_TO_AST_CONVERSION` error that names the position, because SQL reads `(SELECT ...)` there as a scalar subquery, one row and one column, so the result would change:
 
 * a function or operator argument, such as the argument of `SIZE`;
-* a `SELECT VALUE` or set operation as an operator operand (such as `=` or the left side of `IN`), a bag or array element, a `COALESCE`, `NULLIF` or `CASE` operand, or a struct value. The planner makes only a SQL `SELECT` a scalar subquery there.
+* a `SELECT VALUE` or set operation as an operator operand (such as `=` or the left side of `IN`), a bag or array element, a `COALESCE`, `NULLIF` or `CASE` operand, a struct value, an aggregate argument, or the root of a path, such as `(SELECT VALUE ... ORDER BY ...)[0]` (the planner already rejects a path on a bag). The planner makes only a SQL `SELECT` a scalar subquery there.
 
 `IN (SELECT ...)` and `EXISTS (SELECT ...)` aren't affected, since SQL reads their subquery as a set of rows.
 

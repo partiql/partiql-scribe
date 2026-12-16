@@ -321,6 +321,7 @@ public open class RelConverter(
         val aggregations =
             rel.measures.map { agg ->
                 rejectJsonAggregate(agg.agg.signature.name, agg.isDistinct, agg.args.map { it.type.pType })
+                rexToSql.rejectCollectionSubqueryArgument(agg.agg.signature.name, agg.args)
                 val args = agg.args.map { SqlArg(rexToSql.apply(it), it.type.pType) }
                 transform.getAggregate(
                     routineRef = agg.routineRef,

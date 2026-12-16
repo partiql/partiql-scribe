@@ -165,6 +165,10 @@ SELECT {'k': (SELECT VALUE "u"['b'] FROM "default"."T" AS "u")} AS "x" FROM "def
 --#[subquery-path-index-root-select-value]
 SELECT (SELECT VALUE "u"['array'] FROM "default"."T" AS "u" ORDER BY "u"['a'] ASC NULLS LAST)[0] AS "x" FROM "default"."T" AS "t";
 
+--#[subquery-agg-arg-select-value]
+SELECT count((SELECT VALUE "u"['b'] FROM "default"."T" AS "u")) AS "c" FROM "default"."T" AS "t";
+
+
 
 
 --#[subquery-fn-arg-size]
