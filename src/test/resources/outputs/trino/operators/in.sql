@@ -67,3 +67,6 @@ SELECT "T"."b" AS "b" FROM "default"."T" AS "T" ORDER BY CASE WHEN cardinality("
 
 --#[in-24]
 SELECT CASE WHEN cardinality(COALESCE("T"."array", "T"."array")) = 0 THEN false ELSE contains(COALESCE("T"."array", "T"."array"), "T"."b") END AS "r" FROM "default"."T" AS "T";
+
+--#[in-25]
+SELECT CASE WHEN cardinality(CASE WHEN CASE WHEN cardinality("T"."array") = 0 THEN false ELSE contains("T"."array", "T"."b") END THEN "T"."array" ELSE "T"."array" END) = 0 THEN false ELSE contains(CASE WHEN CASE WHEN cardinality("T"."array") = 0 THEN false ELSE contains("T"."array", "T"."b") END THEN "T"."array" ELSE "T"."array" END, "T"."b") END AS "r" FROM "default"."T" AS "T";

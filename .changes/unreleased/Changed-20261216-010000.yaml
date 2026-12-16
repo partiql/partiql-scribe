@@ -1,0 +1,5 @@
+kind: Changed
+body: "Redshift target: `contains(arr, x)` is now NULL for a NULL array, and in `WHERE` on a nested Spectrum column it needs `spectrum_nested_as_super` on. See [Array membership](https://github.com/partiql/partiql-scribe/blob/main/docs/targets/redshift.adoc#array-membership)."
+time: 2026-12-16T01:00:00Z
+custom:
+  Author: XuechunHHH

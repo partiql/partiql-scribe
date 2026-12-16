@@ -14,6 +14,7 @@ import org.partiql.ast.Ast.exprPath
 import org.partiql.ast.Ast.exprPathStepElement
 import org.partiql.ast.Ast.exprRowValue
 import org.partiql.ast.Ast.exprVarRef
+import org.partiql.ast.AstNode
 import org.partiql.ast.DataType
 import org.partiql.ast.DatetimeField
 import org.partiql.ast.Identifier
@@ -21,12 +22,14 @@ import org.partiql.ast.Literal
 import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprArray
 import org.partiql.ast.expr.ExprBag
+import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
 import org.partiql.ast.expr.ExprLit
 import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
+import org.partiql.scribe.problems.Severity
 import org.partiql.scribe.sql.JsonCall
 import org.partiql.scribe.sql.JsonPath
 import org.partiql.scribe.sql.JsonStep
@@ -400,7 +403,7 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
     }
 
     /**
-     * PartiQL `<value> IN <array>` (array membership) -> Redshift `array_contains(<array>, <value>)`.
+     * PartiQL `<value> IN <array>` (array membership) -> a `CASE` over Redshift `array_contains`.
      *
      * Redshift's `IN` only accepts a value list or subquery on the right, so membership against a runtime array
      * value (e.g. a SUPER array column) must use the `array_contains` function instead. Literal in-lists and
@@ -427,10 +430,27 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
                 message = "PartiQL `<value> IN <array>` was replaced by Redshift `array_contains(<array>, <value>)`",
             ),
         )
-        val contains = exprCall(Identifier.regular("array_contains"), listOf(collection, value))
+        val contains = arrayContains(collection, value)
+        // The CASE below repeats the array expression four times. If that expression holds another membership check,
+        // each level of nesting would multiply the output by four, so such an array keeps one `array_contains` and
+        // loses only the NULL result for a null element.
+        if (holdsArrayContains(collection)) {
+            listener.report(
+                ScribeProblem(
+                    ScribeProblem.TRANSLATION_INFO,
+                    Severity.warning(),
+                    mapOf(
+                        "MESSAGE" to
+                            "`<value> IN <array>` over an array expression that holds another membership check is " +
+                            "plain `array_contains`, which is false, not NULL, when the array holds a null element",
+                    ),
+                ),
+            )
+            return contains
+        }
         // `array_contains(<array>, NULL)` is true when the array holds a null element. It replaces a subquery over the
         // array's elements, which Redshift rejects in the SELECT list of a Glue Data Catalog view (#281).
-        val hasNullElement = exprCall(Identifier.regular("array_contains"), listOf(collection, exprLit(Literal.nul())))
+        val hasNullElement = arrayContains(collection, exprLit(Literal.nul()))
         // Same order as PartiQL's `FnInCollection`: an empty array is false even for a NULL value; a NULL value or
         // array is NULL; then a match is true. The NULL check must come before `array_contains`, which matches a NULL
         // value against a JSON-null element (`array_contains([1, null], NULL)` is true on Redshift).
@@ -448,6 +468,18 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
             exprLit(Literal.bool(false)),
         )
     }
+
+    private fun arrayContains(
+        array: Expr,
+        value: Expr,
+    ): Expr = exprCall(Identifier.regular("array_contains"), listOf(array, value))
+
+    /**
+     * True if [node] holds an `array_contains` call, which is how a translated membership check shows up.
+     */
+    private fun holdsArrayContains(node: AstNode): Boolean =
+        (node is ExprCall && !node.function.hasQualifier() && node.function.identifier.text == "array_contains") ||
+            node.children.any { holdsArrayContains(it) }
 
     /**
      * Redshift evaluates `col IN (1, NULL)` as false (not NULL) when there's no match, and `col NOT IN (1, NULL)` as

@@ -10,6 +10,12 @@ at_timezone(current_timestamp, 'UTC');
 --#[contains]
 SELECT "contains"("p"."items", 'x') AS "c" FROM "test"."payload" AS "p";
 
+--#[contains-null-element]
+SELECT "contains"("p"."items", NULL) AS "c" FROM "test"."payload" AS "p";
+
+--#[contains-null-array]
+SELECT "contains"(NULL, 'x') AS "c" FROM "test"."payload" AS "p";
+
 -- A double quote in the field name is doubled in the delimited identifier (not run: needs a table)
 --#[contains-embedded-quote]
 SELECT "contains"("p"."e""),f", 'x') AS "c" FROM "test"."payload" AS "p";

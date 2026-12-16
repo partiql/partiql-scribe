@@ -67,3 +67,6 @@ SELECT `T`.`b` AS `b` FROM `default`.`T` AS `T` ORDER BY CASE WHEN `size`(`T`.`a
 
 --#[in-24]
 SELECT CASE WHEN `size`(COALESCE(`T`.`array`, `T`.`array`)) = 0 THEN false ELSE `array_contains`(COALESCE(`T`.`array`, `T`.`array`), `T`.`b`) END AS `r` FROM `default`.`T` AS `T`;
+
+--#[in-25]
+SELECT CASE WHEN `size`(CASE WHEN CASE WHEN `size`(`T`.`array`) = 0 THEN false ELSE `array_contains`(`T`.`array`, `T`.`b`) END THEN `T`.`array` ELSE `T`.`array` END) = 0 THEN false ELSE `array_contains`(CASE WHEN CASE WHEN `size`(`T`.`array`) = 0 THEN false ELSE `array_contains`(`T`.`array`, `T`.`b`) END THEN `T`.`array` ELSE `T`.`array` END, `T`.`b`) END AS `r` FROM `default`.`T` AS `T`;

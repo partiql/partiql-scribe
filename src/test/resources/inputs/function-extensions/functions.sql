@@ -10,6 +10,14 @@ utcnow();
 --#[contains]
 SELECT contains(p.items, 'x') AS c FROM payload AS p;
 
+-- A NULL element (PartiQL: NULL for every row)
+--#[contains-null-element]
+SELECT contains(p.items, NULL) AS c FROM payload AS p;
+
+-- A NULL array (PartiQL: NULL)
+--#[contains-null-array]
+SELECT contains(NULL, 'x') AS c FROM payload AS p;
+
 -- The field name contains a double-quote, which must be doubled in the delimited identifier.
 --#[contains-embedded-quote]
 SELECT contains(p."e""),f", 'x') AS c FROM payload AS p;

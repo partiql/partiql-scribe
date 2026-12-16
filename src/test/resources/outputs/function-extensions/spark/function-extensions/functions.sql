@@ -10,6 +10,12 @@ TIMESTAMP_NTZ '2017-01-02 03:04:05.006' + `make_interval`(0, 0, 0, 1, 0, 0, 0);
 --#[contains]
 SELECT `array_contains`(`p`.`items`, 'x') AS `c` FROM `test`.`payload` AS `p`;
 
+--#[contains-null-element]
+SELECT `array_contains`(`p`.`items`, NULL) AS `c` FROM `test`.`payload` AS `p`;
+
+--#[contains-null-array]
+SELECT `array_contains`(NULL, 'x') AS `c` FROM `test`.`payload` AS `p`;
+
 -- A double quote in the field name needs no escape inside backticks (not run: needs a table)
 --#[contains-embedded-quote]
 SELECT `array_contains`(`p`.`e"),f`, 'x') AS `c` FROM `test`.`payload` AS `p`;

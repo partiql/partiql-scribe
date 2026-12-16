@@ -10,6 +10,12 @@ sysdate;
 --#[contains]
 SELECT array_contains("p"."items", 'x') AS "c" FROM "test"."payload" AS "p";
 
+--#[contains-null-element]
+SELECT CAST(NULL AS BOOLEAN) AS "c" FROM "test"."payload" AS "p";
+
+--#[contains-null-array]
+SELECT array_contains(NULL, 'x') AS "c" FROM "test"."payload" AS "p";
+
 -- A double quote in the field name is doubled in the delimited identifier (not run: needs a table)
 --#[contains-embedded-quote]
 SELECT array_contains("p"."e""),f", 'x') AS "c" FROM "test"."payload" AS "p";

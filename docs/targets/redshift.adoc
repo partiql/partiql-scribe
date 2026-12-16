@@ -291,7 +291,8 @@ The exception is a member step on a `JSON_QUERY ... WITH ARRAY WRAPPER` result, 
 [#array-membership]
 == Array membership
 
-PartiQL `x IN arr` over an array value and the `contains(arr, x)` function extension translate to Redshift `array_contains`, with no subquery over the array's elements. So the SQL is valid in any clause, including the SELECT list of a Glue Data Catalog view, where Redshift rejects a subquery over an array of the view's own table ("could not open relation with OID 0", https://github.com/partiql/partiql-scribe/issues/281[#281]).
+PartiQL `x IN arr` over an array value and the `contains(arr, x)` function extension translate to Redshift `array_contains`, with no subquery over the array's elements.
+So the SQL is valid in any clause, including the SELECT list of a Glue Data Catalog view, where Redshift rejects a subquery over an array of the view's own table with "could not open relation with OID 0" (https://github.com/partiql/partiql-scribe/issues/281[#281]).
 
 `x IN arr` keeps PartiQL's three-valued result:
 
@@ -305,11 +306,14 @@ CASE WHEN get_array_length(arr) = 0 THEN false
 ----
 
 `array_contains(arr, NULL)` is true when `arr` holds a null element.
+The `CASE` repeats `arr` four times, so when `arr` itself holds another membership check, `x IN arr` is a single `array_contains(arr, x)` instead, to keep nested checks from growing the SQL fourfold per level.
+Then a null element gives false, not NULL, and Scribe reports a warning.
 `contains(arr, x)` is `array_contains(arr, x)`, which is NULL for a NULL array and false for no match, as in PartiQL.
 Its element must be a literal; a NULL literal gives `CAST(NULL AS BOOLEAN)`.
 
 Scribe maps an array to `SUPER`, so a nested column of a Redshift Spectrum table must be read as `SUPER`, which needs the `spectrum_nested_as_super` setting on.
 With the setting off, Redshift accepts such a column only in the `FROM` and SELECT clauses, so `array_contains` on it fails in `WHERE` ("ARRAY type ... can only occur in the FROM or the SELECT clause"), and validation of a Glue Data Catalog view over the table fails ("referring to nested spectrum table in EXTERNAL VIEW is not supported").
+For `contains` in `WHERE`, this limit is new: earlier releases emitted a subquery over the array's elements, which ran with the setting off. Turn the setting on to run the new SQL.
 
 [#recursive-ctes]
 == Recursive common table expressions
