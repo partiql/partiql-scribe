@@ -57,3 +57,33 @@ SELECT "t1"['b'] AS "b" FROM "default"."T" AS "t1" WHERE EXISTS (SELECT 1 AS "_1
 
 --#[computed-path-19]
 SELECT [1, 2][0] AS "v", count(1) AS "n" FROM "default"."T" AS "T";
+
+--#[computed-path-20]
+SELECT "T"['b'] AS "b", max(SPLIT(SPLIT("T"['c'], '|')[0], ',')[0]) AS "m" FROM "default"."T" AS "T" GROUP BY "T"['b'];
+
+--#[computed-path-21]
+SELECT max(SPLIT(SPLIT("T"['c'], '|')[0], ',')[0]) AS "m" FROM "default"."T" AS "T";
+
+--#[computed-path-22]
+SELECT "T"['c'] AS "c" FROM "default"."T" AS "T" GROUP BY "T"['c'] HAVING SPLIT("T"['c'], '|')[0] = 'a';
+
+--#[computed-path-23]
+SELECT COALESCE("t2"['array'], [1])[0] AS "v" FROM "default"."T" AS "t1" LEFT JOIN "default"."T" AS "t2" ON "t1"['b'] = "t2"['b'];
+
+--#[computed-path-24]
+SELECT [1, 2][0] AS "v" FROM "default"."T" AS "t1" LEFT JOIN "default"."T" AS "t2" ON "t1"['b'] = "t2"['b'];
+
+--#[computed-path-25]
+SELECT "t1"['b'] AS "b" FROM "default"."T" AS "t1" LEFT JOIN "default"."T" AS "t2" ON SPLIT("t2"['c'], '|')[0] = "t1"['c'];
+
+--#[computed-path-26]
+SELECT [max("T"['b'])][0] AS "v" FROM "default"."T" AS "T";
+
+--#[computed-path-27]
+SELECT SPLIT(LAG("T"['c'], 1, NULL) RESPECT NULLS OVER (ORDER BY "T"['b'] ASC NULLS LAST), '|')[0] AS "v" FROM "default"."T" AS "T";
+
+--#[computed-path-28]
+SELECT SPLIT((SELECT max("t2"['c']) AS "_1" FROM "default"."T" AS "t2"), '|')[0] AS "v" FROM "default"."T" AS "T";
+
+--#[computed-path-29]
+SELECT ["n"['field_x']][0] AS "v" FROM "default"."EXCLUDE_T_NESTED_LIST" AS "e" INNER JOIN "e"['a'] AS "n" ON true;

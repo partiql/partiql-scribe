@@ -61,13 +61,19 @@ public open class RedshiftRelConverter(
 
     private val pathRoots = RedshiftPathRoots(::unsupported)
 
-    /** Reads a path step into a computed value through a derived table, see [RedshiftPathRoots]. */
+    /**
+     * Reads a path step into a computed value through a derived table, see [RedshiftPathRoots]. An override should call
+     * `super`, or the rewrite is skipped and Redshift rejects the path.
+     */
     override fun visitProject(
         rel: RelProject,
         ctx: Unit,
     ): ExprQuerySetFactory = super.visitProject(rel, ctx).also { pathRoots.apply(it) }
 
-    /** ORDER BY is added after the SELECT list, so its paths are checked again, see [RedshiftPathRoots]. */
+    /**
+     * ORDER BY is added after the SELECT list, so its paths are checked again, see [RedshiftPathRoots]. An override
+     * should call `super`.
+     */
     override fun visitSort(
         rel: RelSort,
         ctx: Unit,

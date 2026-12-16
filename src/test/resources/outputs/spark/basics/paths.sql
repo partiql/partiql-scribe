@@ -76,7 +76,7 @@ SELECT `get`(`t`.`array`, `t`.`b`) AS `v` FROM `default`.`T` AS `t`;
 SELECT `get`(`t`.`array`, `t`.`b` + 1) AS `v` FROM `default`.`T` AS `t`;
 
 --#[paths-sfw-26]
-[ScribeException{code=INVALID_PLAN}];
+SELECT `get`(`t`.`array`, -1) AS `v` FROM `default`.`T` AS `t`;
 
 --#[paths-sfw-27]
 SELECT `get`(`t`.`array`, 9223372036854775807) AS `v` FROM `default`.`T` AS `t`;

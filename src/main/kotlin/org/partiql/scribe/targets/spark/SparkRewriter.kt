@@ -4,13 +4,10 @@ import org.partiql.plan.Operator
 import org.partiql.plan.OperatorRewriter
 import org.partiql.plan.rel.RelExclude
 import org.partiql.plan.rel.RelProject
-import org.partiql.plan.rex.RexPathIndex
 import org.partiql.plan.rex.RexStruct
 import org.partiql.plan.rex.RexVar
 import org.partiql.scribe.ScribeContext
-import org.partiql.scribe.sql.utils.isMapLookup
 import org.partiql.scribe.sql.utils.isPathRex
-import org.partiql.scribe.sql.utils.literalArrayIndex
 import org.partiql.scribe.targets.spark.utils.toRexSpark
 
 public open class SparkRewriter(internal val context: ScribeContext) : OperatorRewriter<ScribeContext>() {
@@ -63,18 +60,5 @@ public open class SparkRewriter(internal val context: ScribeContext) : OperatorR
         val newStruct = RexStruct.create(newStructFields)
         newStruct.type = struct.type
         return newStruct
-    }
-
-    /**
-     * A NULL or negative literal index finds no element in PartiQL, and Spark rejects it, so it is an error
-     * (see [literalArrayIndex]). A MAP is looked up by key and isn't checked.
-     */
-    override fun visitPathIndex(
-        rex: RexPathIndex,
-        ctx: ScribeContext,
-    ): Operator {
-        val visited = super.visitPathIndex(rex, ctx) as RexPathIndex
-        if (!visited.isMapLookup()) literalArrayIndex(visited.index, "Spark", context.getProblemListener())
-        return visited
     }
 }

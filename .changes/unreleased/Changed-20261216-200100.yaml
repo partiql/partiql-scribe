@@ -1,5 +1,5 @@
 kind: Changed
-body: "Redshift and Spark: a negative or NULL literal array index, which finds no element in PartiQL, is now an `INVALID_PLAN` error, as on Trino and DuckDB ([#286](https://github.com/partiql/partiql-scribe/issues/286))."
+body: "Redshift target: a negative or NULL literal array index, which finds no element in PartiQL, is now an `INVALID_PLAN` error, as on Trino and DuckDB ([#286](https://github.com/partiql/partiql-scribe/issues/286))."
 time: 2026-12-16T20:01:00Z
 custom:
   Author: XuechunHHH

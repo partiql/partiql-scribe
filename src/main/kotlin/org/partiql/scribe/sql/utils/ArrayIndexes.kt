@@ -31,8 +31,9 @@ internal fun Rex.pTypeOrNull(): PType? =
  * Returns the 0-based position that [index] holds when it is an integer literal, or null when it is another expression.
  *
  * PartiQL gives MISSING for an index that is a NULL literal or a negative integer, because no element has that position
- * (`ExprPathIndexCollection` in partiql-lang-kotlin). The SQL engines reject such an index or count it from the end of
- * the array, so on every SQL target it is an error rather than a different result.
+ * (`ExprPathIndexCollection` in partiql-lang-kotlin). Redshift rejects such an index, and Trino and DuckDB would fail or
+ * count it from the end of the array after the shift to 1-based positions, so on those targets it is an error rather than
+ * a different result. Spark's `get` already gives NULL for it, so the Spark target doesn't check.
  *
  * @param target the target's name, for the error message.
  * @param oneBased whether the target's positions start at 1, so the index is shifted by one and [Long.MAX_VALUE]
