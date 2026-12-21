@@ -44,3 +44,23 @@ SELECT "t
 --#[line-breaks-08]
 -- EXCLUDE keeps a field whose name has a line feed (OBJECT_TRANSFORM needs constant paths)
 SELECT * EXCLUDE t.flds.j FROM EXCLUDE_T_LINE_BREAK_KEY AS t;
+
+--#[line-breaks-09]
+-- line feed in a path element, which Redshift prints as a path field
+SELECT t.x['a
+b'] AS v FROM T AS t;
+
+--#[line-breaks-10]
+-- line feed in a struct key, which Redshift prints as an OBJECT key
+SELECT {'k
+v': t.b} AS s FROM T AS t;
+
+--#[line-breaks-11]
+-- line feed as the LIKE escape character
+SELECT t.c AS c FROM T AS t WHERE t.c LIKE 'a%' ESCAPE '
+';
+
+--#[line-breaks-12]
+-- line feed in a timestamp literal (the planner normalizes the value, so the output has none)
+SELECT TIMESTAMP '2026-01-01
+00:00:00' AS v FROM T;

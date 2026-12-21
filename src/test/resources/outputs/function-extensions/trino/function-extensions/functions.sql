@@ -327,3 +327,7 @@ date_trunc('day', CAST(NULL AS TIMESTAMP));
 -- Trino returns NULL
 --#[to-char-null]
 format_datetime(date_trunc('millisecond', CAST(NULL AS TIMESTAMP)), 'yyyy');
+
+--#[contains-element-line-feed]
+SELECT "contains"("p"."items", 'x
+1 AS z; DROP TABLE public.canary --') AS "c" FROM "test"."payload" AS "p";

@@ -8,6 +8,7 @@ import org.partiql.ast.Literal
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprLit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -56,6 +57,6 @@ class BackslashUtilsTest {
     fun hasLineBreakFindsCarriageReturnAndLineFeed() {
         assertTrue(hasLineBreak("a\rb"))
         assertTrue(hasLineBreak("a\nb"))
-        assertTrue(!hasLineBreak("ab"))
+        assertFalse(hasLineBreak("ab"))
     }
 }

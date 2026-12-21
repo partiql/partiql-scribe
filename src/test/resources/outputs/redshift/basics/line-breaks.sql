@@ -24,3 +24,15 @@ SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE ('a' || CHR(10) || '
 
 --#[line-breaks-08]
 [ScribeException{code=UNSUPPORTED_AST_TO_TEXT_CONVERSION}];
+
+--#[line-breaks-09]
+[ScribeException{code=UNSUPPORTED_AST_TO_TEXT_CONVERSION}];
+
+--#[line-breaks-10]
+SELECT OBJECT(('k' || CHR(10) || 'v'), "t"."b") AS "s" FROM "default"."T" AS "t";
+
+--#[line-breaks-11]
+SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE 'a%' ESCAPE (CHR(10));
+
+--#[line-breaks-12]
+SELECT TIMESTAMP '2026-01-01 00:00:00' AS "v" FROM "default"."T" AS "T";

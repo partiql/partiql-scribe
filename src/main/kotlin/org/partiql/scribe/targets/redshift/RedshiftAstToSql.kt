@@ -31,6 +31,7 @@ import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeStringLiteral
 import org.partiql.scribe.sql.utils.hasLineBreak
+import org.partiql.scribe.sql.utils.isLineBreak
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
 import org.partiql.scribe.sql.utils.splitLineBreaks
@@ -48,7 +49,8 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
      * `'a<LF>b'` -> `('a' || CHR(10) || 'b')`, so the SQL text holds no line break and the value is unchanged. A line
      * break in the SQL text can end text that Redshift ignores after some select-list expressions, so the rest of the
      * literal would run as SQL. The escapes `\n` and `\r` do not help: Redshift decodes them and the same happens.
-     * A typed string (a datetime literal) with a line break is an error.
+     * A datetime literal with a line break is an error. The planner already formats datetime literals from their value,
+     * so this only guards one built by a rewrite or a subclass.
      */
     override fun visitExprLit(
         node: ExprLit,
@@ -59,7 +61,7 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_AST_TO_TEXT_CONVERSION,
-                    message = "Redshift target: a typed string literal cannot contain a carriage return or line feed.",
+                    message = "Redshift does not support a carriage return or line feed in a datetime literal.",
                 ),
             )
         }
@@ -70,10 +72,10 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
         splitLineBreaks(lit.stringValue()).forEachIndexed { i, part ->
             if (i > 0) t = t concat " || "
             t =
-                when (part) {
-                    "\r" -> t concat "CHR(13)"
-                    "\n" -> t concat "CHR(10)"
-                    else -> super.visitExprLit(escapeStringLiteral(exprLit(Literal.string(part))), t)
+                if (part.length == 1 && isLineBreak(part[0])) {
+                    t concat "CHR(${part[0].code})"
+                } else {
+                    super.visitExprLit(escapeStringLiteral(exprLit(Literal.string(part))), t)
                 }
         }
         return t concat ")"
@@ -93,7 +95,7 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
             listener.reportAndThrow(
                 ScribeProblem.simpleError(
                     code = ScribeProblem.UNSUPPORTED_AST_TO_TEXT_CONVERSION,
-                    message = "Redshift target: an identifier or alias cannot contain a carriage return or line feed.",
+                    message = "Redshift does not support a carriage return or line feed in an identifier or alias.",
                 ),
             )
         }

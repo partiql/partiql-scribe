@@ -49,8 +49,11 @@ private fun replaceBackslashes(pattern: Expr): Expr =
         listOf(pattern, exprLit(Literal.string("\\")), exprLit(Literal.string("\\\\"))),
     )
 
+/** Returns true if [c] is a carriage return or a line feed. */
+internal fun isLineBreak(c: Char): Boolean = c == '\r' || c == '\n'
+
 /** Returns true if [text] contains a carriage return or a line feed. */
-internal fun hasLineBreak(text: String): Boolean = text.contains('\r') || text.contains('\n')
+internal fun hasLineBreak(text: String): Boolean = text.any(::isLineBreak)
 
 /**
  * Splits [text] into its runs of other characters and its single carriage returns and line feeds, in order, e.g.
@@ -60,7 +63,7 @@ internal fun splitLineBreaks(text: String): List<String> {
     val parts = mutableListOf<String>()
     val run = StringBuilder()
     for (c in text) {
-        if (c == '\r' || c == '\n') {
+        if (isLineBreak(c)) {
             if (run.isNotEmpty()) parts.add(run.toString()).also { run.clear() }
             parts.add(c.toString())
         } else {

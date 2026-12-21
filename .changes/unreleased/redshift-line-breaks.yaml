@@ -1,5 +1,0 @@
-kind: Fixed
-body: "Redshift target: a carriage return or line feed in a string literal is now written as `CHR(13)` or `CHR(10)` in a concatenation, and one in an identifier or alias is now an error."
-time: 2026-12-15T21:30:00Z
-custom:
-  Author: aof

@@ -128,7 +128,7 @@ class UnaryOperatorRenderingTest {
                                 exprLit(Literal.string("text$newline-- /* data")),
                                 alias = Identifier.Simple.delimited(nameWithLineBreak),
                             )
-                        assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
+                        assertPrintsWithoutCommentsOrRejects(printer, query, layout, expectRejection = name == "redshift")
                     }
                 }
             }
@@ -156,9 +156,7 @@ class UnaryOperatorRenderingTest {
                 )
             for (layout in layouts.values) {
                 // Redshift rejects the line break in the path's field name.
-                assertFailsWith<ScribeException> {
-                    printers.getValue("redshift").transform(query(negative(integer(-1)), contains)).sql(layout)
-                }
+                assertRejectsLineBreak { printers.getValue("redshift").transform(query(negative(integer(-1)), contains)).sql(layout) }
             }
         }
     }
@@ -198,7 +196,7 @@ class UnaryOperatorRenderingTest {
                                     where = condition,
                                 ),
                             )
-                        assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
+                        assertPrintsWithoutCommentsOrRejects(printer, query, layout, expectRejection = name == "redshift")
                     }
                 }
             }
@@ -240,7 +238,7 @@ class UnaryOperatorRenderingTest {
                 for ((name, printer) in printers) {
                     for ((layoutName, layout) in layouts) {
                         try {
-                            assertPrintsWithoutCommentsOrRejects(name, printer, query, layout)
+                            assertPrintsWithoutCommentsOrRejects(printer, query, layout, expectRejection = name == "redshift")
                         } catch (failure: AssertionError) {
                             throw AssertionError("$name $layoutName seed $seed: ${failure.message}", failure)
                         }
@@ -319,20 +317,26 @@ class UnaryOperatorRenderingTest {
         }
 
     /**
-     * Prints [query] and checks it has no SQL comment token. The Redshift printer rejects an identifier or alias with a
-     * line break instead, which every caller of this helper includes, so for Redshift it checks for that error.
+     * Prints [query] and checks it has no SQL comment token, or, when [expectRejection] is set (the Redshift printer,
+     * since every caller's query has an identifier or alias with a line break), that printing fails with
+     * `UNSUPPORTED_AST_TO_TEXT_CONVERSION`.
      */
     private fun assertPrintsWithoutCommentsOrRejects(
-        name: String,
         printer: AstToSql,
         query: Expr,
         layout: SqlLayout,
+        expectRejection: Boolean,
     ) {
-        if (name == "redshift") {
-            assertFailsWith<ScribeException> { printer.transform(query).sql(layout) }
+        if (expectRejection) {
+            assertRejectsLineBreak { printer.transform(query).sql(layout) }
         } else {
             assertNoSqlComments(printer.transform(query).sql(layout))
         }
+    }
+
+    private fun assertRejectsLineBreak(print: () -> Unit) {
+        val ex = assertFailsWith<ScribeException> { print() }
+        assertEquals("UNSUPPORTED_AST_TO_TEXT_CONVERSION", ex.error.name())
     }
 
     private fun dangerousOperands(): List<Pair<String, Expr>> =

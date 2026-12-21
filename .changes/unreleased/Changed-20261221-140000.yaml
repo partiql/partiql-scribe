@@ -1,0 +1,5 @@
+kind: Changed
+body: "Redshift target: a carriage return or line feed in a string literal is now written as `CHR(13)` / `CHR(10)` in a concatenation, and one in an identifier, alias, path field or `EXCLUDE` field name is now an error. See [Line breaks in literals and identifiers](https://github.com/partiql/partiql-scribe/blob/main/docs/targets/redshift.adoc#line-breaks-in-literals-and-identifiers)."
+time: 2026-12-21T14:00:00Z
+custom:
+  Author: AugustineFu
