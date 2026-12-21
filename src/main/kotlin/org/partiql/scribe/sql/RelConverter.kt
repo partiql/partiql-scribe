@@ -905,7 +905,14 @@ public open class RelConverter(
                     when {
                         element.isRecursive() -> rexConverter.recursiveDefinition(representation as RexSelect)
                         columns.isEmpty() -> rexConverter.apply(representation)
-                        else -> rexConverter.apply((renamedInput(representation, columns) as? RelScan)?.rex ?: representation)
+                        else ->
+                            when (val renamed = renamedInput(representation, columns)) {
+                                null -> rexConverter.apply(representation)
+                                // The planner renames the rows of a query scanning the query of the element.
+                                is RelScan -> rexConverter.apply(renamed.rex)
+                                // The planner renames the rows of the query of the element, i.e. of its projection.
+                                else -> transform.getRelConverter(outer + listOf(withLocals)).apply(renamed, ctx).toExprQuerySet()
+                            }
                     }
                 withListElement(
                     queryName = Identifier.Simple.delimited(name),

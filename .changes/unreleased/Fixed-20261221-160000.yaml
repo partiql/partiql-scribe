@@ -1,0 +1,5 @@
+kind: Fixed
+body: "All SQL targets: Fixed translating a non-recursive `WITH RECURSIVE` element with a column list, e.g. `WITH RECURSIVE a(x) AS (SELECT t.b FROM t)`, from plans that rename its columns without scanning its query ([partiql-lang-kotlin#2075](https://github.com/partiql/partiql-lang-kotlin/pull/2075))."
+time: 2026-12-21T16:00:00Z
+custom:
+  Author: xd1313113
