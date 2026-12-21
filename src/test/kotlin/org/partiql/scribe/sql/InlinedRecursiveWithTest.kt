@@ -36,6 +36,9 @@ class InlinedRecursiveWithTest {
     private val inputs = ScribeTestProvider().apply { load() }
     private val parser = PartiQLParser.standard()
     private val inlining = PartiQLPlanner.builder().build()
+
+    // forceInlineWithClause is deprecated, see https://github.com/partiql/partiql-lang-kotlin/issues/2063
+    @Suppress("DEPRECATION")
     private val notInlining = PartiQLPlannerBuilder().forceInlineWithClause(replaceWith = false).build()
     private val session = SessionProvider().getSession()
     private val targets =

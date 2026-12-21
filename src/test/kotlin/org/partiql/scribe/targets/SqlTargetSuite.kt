@@ -55,6 +55,9 @@ abstract class SqlTargetSuite {
      */
     private val comparator = SqlEqualsNaive
     private val parser = PartiQLParser.standard()
+
+    // forceInlineWithClause is deprecated, see https://github.com/partiql/partiql-lang-kotlin/issues/2063
+    @Suppress("DEPRECATION")
     private val planner = PartiQLPlannerBuilder().forceInlineWithClause(replaceWith = false).build()
     private val scribeContext = ScribeContext.standard()
 
