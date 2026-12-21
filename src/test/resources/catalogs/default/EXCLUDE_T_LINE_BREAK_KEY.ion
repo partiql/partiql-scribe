@@ -1,0 +1,26 @@
+{
+  type: "bag",
+  items: {
+    type: "struct",
+    constraints: [ closed, ordered, unique ],
+    fields: [
+      {
+        name: "flds",
+        type: {
+          type: "struct",
+          constraints: [ closed, ordered, unique ],
+          fields: [
+            {
+              name: "a\nb",
+              type: "int32",
+            },
+            {
+              name: "j",
+              type: "int32",
+            }
+          ]
+        },
+      }
+    ]
+  }
+}

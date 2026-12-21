@@ -21,3 +21,6 @@ SELECT "t"."c" FROM "default"."T" AS "t" WHERE "t"."c" LIKE ('a' || CHR(10) || '
 
 --#[line-breaks-07]
 [ScribeException{code=UNSUPPORTED_AST_TO_TEXT_CONVERSION}];
+
+--#[line-breaks-08]
+[ScribeException{code=UNSUPPORTED_AST_TO_TEXT_CONVERSION}];

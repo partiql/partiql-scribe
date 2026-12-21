@@ -187,6 +187,11 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
                 val input = node.args[0]
                 val keepPaths = (node.args[1] as ExprArray).values
                 val setPaths = (node.args[2] as ExprArray).values
+                // The KEEP and SET paths are field names that Redshift requires as constant strings, so a line break in
+                // one can't be written as a CHR() concatenation. Reject it, as for any other identifier.
+                (keepPaths + setPaths.filterIndexed { i, _ -> i % 2 == 0 }).forEach { path ->
+                    if (path is ExprLit && path.lit.code() == Literal.STRING) checkNoLineBreak(path.lit.stringValue())
+                }
                 var t = tail
                 t = t concat "OBJECT_TRANSFORM("
                 t = visitExprWrapped(input, t)

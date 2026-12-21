@@ -40,3 +40,7 @@ b" FROM T AS t;
 SELECT "t
 1".c AS c FROM T AS "t
 1";
+
+--#[line-breaks-08]
+-- EXCLUDE keeps a field whose name has a line feed (OBJECT_TRANSFORM needs constant paths)
+SELECT * EXCLUDE t.flds.j FROM EXCLUDE_T_LINE_BREAK_KEY AS t;
