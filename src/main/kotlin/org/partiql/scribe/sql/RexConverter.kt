@@ -275,7 +275,7 @@ public open class RexConverter(
         val fn = rex.function
         rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
-        return transform.getFunction(rex.routineRef, fn.signature.name, args)
+        return transform.getFunction(rex.routineRef, fn.signature.name, args, rex.type.pType)
     }
 
     /**
@@ -717,7 +717,7 @@ public open class RexConverter(
         val fn = rex.functions.first()
         rejectCollectionSubqueryArgument(fn.signature.name, rex.args)
         val args = rex.args.map { SqlArg(visitRex(it, ctx), it.type.pType) }
-        return transform.getFunction(rex.routineRef, fn.signature.name, args)
+        return transform.getFunction(rex.routineRef, fn.signature.name, args, rex.type.pType)
     }
 
     override fun visitError(

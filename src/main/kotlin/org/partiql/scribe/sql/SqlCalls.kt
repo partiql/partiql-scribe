@@ -52,6 +52,11 @@ import org.partiql.spi.types.PType
 public typealias SqlCallFn = (SqlArgs) -> Expr
 
 /**
+ * Transform the call args to the special form, given the call's resolved return type from the plan.
+ */
+public typealias SqlTypedCallFn = (SqlArgs, PType) -> Expr
+
+/**
  * List of arguments.
  */
 public typealias SqlArgs = List<SqlArg>
@@ -82,6 +87,19 @@ public abstract class SqlCalls(context: ScribeContext) {
     public open val routineRules: Map<RoutineRef, SqlCallFn> = emptyMap()
 
     /**
+     * Scalar rewrite rules keyed by exact resolved routine identity that also receive the call's resolved return type.
+     * A rule here takes precedence over a [routineRules] entry for the same routine.
+     */
+    public open val typedRoutineRules: Map<RoutineRef, SqlTypedCallFn> = emptyMap()
+
+    /**
+     * Scalar rewrite rules keyed by name, like [rules], that also receive the call's resolved return type. A rule here
+     * takes precedence over a [rules] entry with the same name, but not over [typedRoutineRules] or [routineRules].
+     * For a dynamic dispatch the return type may be [PType.DYNAMIC].
+     */
+    public open val typedRules: Map<String, SqlTypedCallFn> = emptyMap()
+
+    /**
      * Aggregate rewrite rules keyed by exact resolved routine identity. A rule also applies to the aggregate used as a
      * window function, where it must return a function call ([org.partiql.ast.expr.ExprCall]).
      */
@@ -91,6 +109,14 @@ public abstract class SqlCalls(context: ScribeContext) {
         routineRef: RoutineRef,
         args: SqlArgs,
     ): Expr? = routineRules[routineRef]?.invoke(args)
+
+    internal fun retarget(
+        routineRef: RoutineRef,
+        args: SqlArgs,
+        returnType: PType,
+    ): Expr? = typedRoutineRules[routineRef]?.invoke(args, returnType) ?: retarget(routineRef, args)
+
+    internal fun typedRule(name: String): SqlTypedCallFn? = typedRules[removeSystemPrefix(name)]
 
     internal fun retargetAggregate(
         routineRef: RoutineRef,
@@ -221,6 +247,15 @@ public abstract class SqlCalls(context: ScribeContext) {
             rule(args)
         }
     }
+
+    /**
+     * Translates a call with a [typedRules] entry for [name], else falls back to [retarget] without the return type.
+     */
+    public fun retarget(
+        name: String,
+        args: SqlArgs,
+        returnType: PType,
+    ): Expr = typedRule(name)?.invoke(args, returnType) ?: retarget(name, args)
 
     /**
      * Translates a SQL/JSON operator. By default it is written in SQL:2023's syntax, as PartiQL reads it; each engine

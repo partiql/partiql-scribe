@@ -1,0 +1,5 @@
+kind: Added
+body: Call rules can receive the call's resolved return type through `SqlCalls.typedRules` and `typedRoutineRules` ([#262](https://github.com/partiql/partiql-scribe/issues/262))
+time: 2026-12-08T12:00:00.000000-08:00
+custom:
+    Author: xd1313113
