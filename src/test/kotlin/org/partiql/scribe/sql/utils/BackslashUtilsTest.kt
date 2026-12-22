@@ -8,6 +8,7 @@ import org.partiql.ast.Literal
 import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprLit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -38,5 +39,24 @@ class BackslashUtilsTest {
     fun stringLiteralDoublesBackslashes() {
         val lit = escapeStringLiteral(exprLit(Literal.string("C:\\temp")))
         assertEquals("C:\\\\temp", lit.lit.stringValue())
+    }
+
+    @Test
+    fun splitLineBreaksKeepsEachBreakAsItsOwnPart() {
+        assertEquals(listOf("a", "\r", "\n", "b", "\r", "c", "\n", "d"), splitLineBreaks("a\r\nb\rc\nd"))
+    }
+
+    @Test
+    fun splitLineBreaksLeavesOutEmptyRuns() {
+        assertEquals(listOf("\n", "a", "\n"), splitLineBreaks("\na\n"))
+        assertEquals(listOf("\n"), splitLineBreaks("\n"))
+        assertEquals(listOf("ab"), splitLineBreaks("ab"))
+    }
+
+    @Test
+    fun hasLineBreakFindsCarriageReturnAndLineFeed() {
+        assertTrue(hasLineBreak("a\rb"))
+        assertTrue(hasLineBreak("a\nb"))
+        assertFalse(hasLineBreak("ab"))
     }
 }

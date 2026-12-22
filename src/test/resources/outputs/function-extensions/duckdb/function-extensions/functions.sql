@@ -327,3 +327,11 @@ date_trunc('day', CAST(NULL AS TIMESTAMP));
 -- DuckDB returns NULL
 --#[to-char-null]
 strftime(CAST(NULL AS TIMESTAMP), '%Y');
+
+--#[contains-element-line-feed]
+SELECT contains("p"."items", 'x
+1 AS z; DROP TABLE public.canary --') AS "c" FROM "test"."payload" AS "p";
+
+--#[contains-path-line-feed]
+SELECT contains("p"."dyn"."a
+1 AS z; DROP TABLE public.canary --", 'x') AS "c" FROM "test"."payload" AS "p";

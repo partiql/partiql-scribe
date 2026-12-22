@@ -1,5 +1,6 @@
 package org.partiql.scribe.targets.redshift
 
+import org.partiql.ast.Ast.exprLit
 import org.partiql.ast.Ast.exprPathStepField
 import org.partiql.ast.Ast.exprQuerySet
 import org.partiql.ast.Ast.orderBy
@@ -29,8 +30,11 @@ import org.partiql.scribe.sql.AstToSql
 import org.partiql.scribe.sql.utils.ColumnNaming
 import org.partiql.scribe.sql.utils.concat
 import org.partiql.scribe.sql.utils.escapeStringLiteral
+import org.partiql.scribe.sql.utils.hasLineBreak
+import org.partiql.scribe.sql.utils.isLineBreak
 import org.partiql.scribe.sql.utils.list
 import org.partiql.scribe.sql.utils.removePathRoot
+import org.partiql.scribe.sql.utils.splitLineBreaks
 import org.partiql.scribe.sql.utils.type
 
 public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
@@ -40,11 +44,62 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
      * Redshift reads `\` as an escape in string literals; PartiQL does not. [RedshiftCalls] builds string literals with
      * plain values and relies on this override to escape them, so a subclass that overrides this method should still
      * call `super`.
+     *
+     * A string with a carriage return or line feed is written as a concatenation with `CHR(13)` / `CHR(10)`, e.g.
+     * `'a<LF>b'` -> `('a' || CHR(10) || 'b')`, so the SQL text holds no line break and the value is unchanged. A line
+     * break in the SQL text can end text that Redshift ignores after some select-list expressions, so the rest of the
+     * literal would run as SQL. The escapes `\n` and `\r` do not help: Redshift decodes them and the same happens.
+     * A datetime literal with a line break is an error. The planner already formats datetime literals from their value,
+     * so this only guards one built by a rewrite or a subclass.
      */
     override fun visitExprLit(
         node: ExprLit,
         tail: SqlBlock,
-    ): SqlBlock = super.visitExprLit(escapeStringLiteral(node), tail)
+    ): SqlBlock {
+        val lit = node.lit
+        if (lit.code() == Literal.TYPED_STRING && hasLineBreak(lit.stringValue())) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_AST_TO_TEXT_CONVERSION,
+                    message = "Redshift does not support a carriage return or line feed in a datetime literal.",
+                ),
+            )
+        }
+        if (lit.code() != Literal.STRING || !hasLineBreak(lit.stringValue())) {
+            return super.visitExprLit(escapeStringLiteral(node), tail)
+        }
+        var t = tail concat "("
+        splitLineBreaks(lit.stringValue()).forEachIndexed { i, part ->
+            if (i > 0) t = t concat " || "
+            t =
+                if (part.length == 1 && isLineBreak(part[0])) {
+                    t concat "CHR(${part[0].code})"
+                } else {
+                    super.visitExprLit(escapeStringLiteral(exprLit(Literal.string(part))), t)
+                }
+        }
+        return t concat ")"
+    }
+
+    /**
+     * Redshift has no escape for a line break inside a delimited identifier, and a raw one can end text that Redshift
+     * ignores after some select-list expressions. An identifier or alias with a carriage return or line feed is an error.
+     */
+    override fun formatIdentifier(node: Identifier.Simple): String {
+        checkNoLineBreak(node.text)
+        return super.formatIdentifier(node)
+    }
+
+    private fun checkNoLineBreak(text: String) {
+        if (hasLineBreak(text)) {
+            listener.reportAndThrow(
+                ScribeProblem.simpleError(
+                    code = ScribeProblem.UNSUPPORTED_AST_TO_TEXT_CONVERSION,
+                    message = "Redshift does not support a carriage return or line feed in an identifier or alias.",
+                ),
+            )
+        }
+    }
 
     /**
      * Redshift does not support x['y'] syntax; replace with x.y
@@ -134,6 +189,11 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
                 val input = node.args[0]
                 val keepPaths = (node.args[1] as ExprArray).values
                 val setPaths = (node.args[2] as ExprArray).values
+                // The KEEP and SET paths are field names that Redshift requires as constant strings, so a line break in
+                // one can't be written as a CHR() concatenation. Reject it, as for any other identifier.
+                (keepPaths + setPaths.filterIndexed { i, _ -> i % 2 == 0 }).forEach { path ->
+                    if (path is ExprLit && path.lit.code() == Literal.STRING) checkNoLineBreak(path.lit.stringValue())
+                }
                 var t = tail
                 t = t concat "OBJECT_TRANSFORM("
                 t = visitExprWrapped(input, t)
@@ -163,8 +223,14 @@ public open class RedshiftAstToSql(context: ScribeContext) : AstToSql(context) {
             foldsRegular = true,
         )
 
-    /** Redshift always delimits a SELECT alias, so its case survives when `enable_case_sensitive_identifier` is on. */
-    override fun formatSelectAlias(alias: Identifier.Simple): String = quoted(alias.text)
+    /**
+     * Redshift always delimits a SELECT alias, so its case survives when `enable_case_sensitive_identifier` is on. Like
+     * [formatIdentifier], an alias with a carriage return or line feed is an error.
+     */
+    override fun formatSelectAlias(alias: Identifier.Simple): String {
+        checkNoLineBreak(alias.text)
+        return quoted(alias.text)
+    }
 
     /**
      * Redshift TRIM without specified chars does not need FROM.

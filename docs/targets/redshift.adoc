@@ -349,3 +349,11 @@ An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (
 == SELECT item aliases
 
 A SELECT item prints its `AS` alias only when Redshift would give the column a different name without it, which keeps a wide `SELECT *` short. Redshift names a variable, or a path of field steps on a variable, after its last part, so `+"T"."a" AS "a"+` prints as `+"T"."a"+`. It also keeps that name through a `CAST`, for a field after a subscript (`+"t"."a"[0]."x"+`) and for a key into a `SUPER` object. Every other item keeps its alias. Redshift folds a regular (unquoted) name to lower case, and a delimited one too unless `enable_case_sensitive_identifier` is on, so a mixed-case regular name keeps its alias, and the alias is always delimited. Checked on Redshift Serverless with `enable_case_sensitive_identifier` off and on.
+
+[#line-breaks-in-literals-and-identifiers]
+== Line breaks in literals and identifiers
+
+A carriage return (CR) or line feed (LF) is never written as a raw character in the generated SQL, because a raw line break, and the `\n` / `\r` escapes that Redshift decodes into one, are not safe in Redshift SQL text. Earlier releases wrote the raw line break.
+
+* In a string literal, each CR or LF is written as `CHR(13)` or `CHR(10)` in a concatenation, so `'a<LF>b'` prints as `('a' || CHR(10) || 'b')`. The value is unchanged.
+* In an identifier, a path field, a `SELECT` or `FROM` alias, a datetime literal, or the name of a field kept by `EXCLUDE` (an `OBJECT_TRANSFORM` path, which Redshift requires to be a constant string), a CR or LF is an `UNSUPPORTED_AST_TO_TEXT_CONVERSION` error. Rename the alias or field to one without a line break.

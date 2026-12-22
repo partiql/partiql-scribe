@@ -321,3 +321,11 @@ CAST(`unix_timestamp`(TIMESTAMP_NTZ '9999-12-31 23:59:59.999999') AS BIGINT) - C
 -- Spark returns NULL
 --#[to-char-null]
 `date_format`(CAST(NULL AS TIMESTAMP_NTZ), 'yyyy');
+
+--#[contains-element-line-feed]
+SELECT `array_contains`(`p`.`items`, 'x
+1 AS z; DROP TABLE public.canary --') AS `c` FROM `test`.`payload` AS `p`;
+
+--#[contains-path-line-feed]
+SELECT `array_contains`(`p`.`dyn`.`a
+1 AS z; DROP TABLE public.canary --`, 'x') AS `c` FROM `test`.`payload` AS `p`;
