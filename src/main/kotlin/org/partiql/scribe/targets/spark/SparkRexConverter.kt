@@ -1,5 +1,6 @@
 package org.partiql.scribe.targets.spark
 
+import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprPath
 import org.partiql.ast.Ast.exprPathStepField
 import org.partiql.ast.Identifier
@@ -8,12 +9,14 @@ import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.ExprVarRef
 import org.partiql.plan.rex.RexCall
 import org.partiql.plan.rex.RexLit
+import org.partiql.plan.rex.RexPathIndex
 import org.partiql.plan.rex.RexPathKey
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.PlanToAst
 import org.partiql.scribe.sql.RexConverter
+import org.partiql.scribe.sql.utils.isArrayIndex
 import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.scribe.targets.spark.utils.TRANSFORM_VAR
@@ -47,6 +50,20 @@ public open class SparkRexConverter(
             }
             else -> super.visitLit(rex, ctx)
         }
+    }
+
+    /**
+     * An array index prints as `get(array, i)`, which is 0-based like PartiQL and gives NULL for a position the array
+     * doesn't have, also in ANSI mode, where `array[i]` fails. `array[i]` also fails for a negative runtime index in
+     * ANSI mode, where PartiQL gives MISSING. A MAP keeps `map[key]`, which gives NULL for a missing key in both modes.
+     */
+    override fun visitPathIndex(
+        rex: RexPathIndex,
+        ctx: Unit,
+    ): Expr {
+        if (!rex.isArrayIndex()) return super.visitPathIndex(rex, ctx)
+        val array = visitPathRoot(rex.operand, ctx)
+        return exprCall(Identifier.regular("get"), listOf(array, visitRex(rex.index, ctx)), null)
     }
 
     /**

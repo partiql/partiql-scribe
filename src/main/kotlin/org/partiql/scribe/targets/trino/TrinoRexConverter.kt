@@ -1,5 +1,6 @@
 package org.partiql.scribe.targets.trino
 
+import org.partiql.ast.Ast.exprCall
 import org.partiql.ast.Ast.exprPath
 import org.partiql.ast.Ast.exprPathStepField
 import org.partiql.ast.Identifier
@@ -7,11 +8,13 @@ import org.partiql.ast.expr.Expr
 import org.partiql.ast.expr.ExprPath
 import org.partiql.ast.expr.ExprVarRef
 import org.partiql.plan.rex.RexLit
+import org.partiql.plan.rex.RexPathIndex
 import org.partiql.plan.rex.RexPathKey
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.sql.Locals
 import org.partiql.scribe.sql.PlanToAst
 import org.partiql.scribe.sql.RexConverter
+import org.partiql.scribe.sql.utils.isArrayIndex
 import org.partiql.scribe.sql.utils.isUnknown
 import org.partiql.scribe.sql.utils.unquotedStringExpr
 import org.partiql.scribe.targets.trino.utils.TRANSFORM_VAR
@@ -44,6 +47,20 @@ public open class TrinoRexConverter(
             }
             else -> super.visitLit(rex, ctx)
         }
+    }
+
+    /**
+     * An array index prints as `element_at(array, i)`, which gives NULL for a position the array doesn't have, as
+     * PartiQL gives MISSING; Trino's `array[i]` fails instead. [TrinoRewriter] has already shifted the index to Trino's
+     * 1-based positions. A MAP keeps `map[key]`, which gives NULL for a missing key on Amazon Athena.
+     */
+    override fun visitPathIndex(
+        rex: RexPathIndex,
+        ctx: Unit,
+    ): Expr {
+        if (!rex.isArrayIndex()) return super.visitPathIndex(rex, ctx)
+        val array = visitPathRoot(rex.operand, ctx)
+        return exprCall(Identifier.regular("element_at"), listOf(array, visitRex(rex.index, ctx)), null)
     }
 
     /**

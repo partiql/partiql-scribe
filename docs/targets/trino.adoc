@@ -286,7 +286,14 @@ A subquery that returns a collection in one of these positions is an `UNSUPPORTE
 
 An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.
 
+[#array-indexes]
+== Array indexes
+
+An array index prints as `element_at(array, i + 1)`, as Trino counts positions from 1. `element_at` gives NULL for a position past the end, as PartiQL gives MISSING, where Trino's `array[i]` fails ("Array subscript must be less than or equal to array length"). It also works after any expression, such as `+element_at(SPLIT("T"."c", '|'), 2)+`. A `MAP` keeps `map[key]`, which gives NULL for a missing key on Amazon Athena engine 3.
+
+A negative or NULL literal index finds no element in PartiQL, so `x[-1]` is an `INVALID_PLAN` error. An index that isn't an integer literal is also an `INVALID_PLAN` error, because a negative value at run time would fail in Trino. Checked on Amazon Athena engine 3.
+
 [#select-item-aliases]
 == SELECT item aliases
 
-A SELECT item prints its `AS` alias only when Trino would give the column a different name without it, which keeps a wide `SELECT *` short. Trino names a variable, or a path of field steps on a variable, after its last part, as written, so `+"T"."a" AS "a"+` prints as `+"T"."a"+`. Every other item keeps its alias: Trino generates a name such as `_col0` for a `CAST`, a subscript (`+"t"."a"[1]."x"+`, `+"t"."m"['k']+`) and any other expression. A mixed-case regular (unquoted) name also keeps its alias, in case an engine folds it to lower case. Checked on Athena engine version 3.
+A SELECT item prints its `AS` alias only when Trino would give the column a different name without it, which keeps a wide `SELECT *` short. Trino names a variable, or a path of field steps on a variable, after its last part, as written, so `+"T"."a" AS "a"+` prints as `+"T"."a"+`. Every other item keeps its alias: Trino generates a name such as `_col0` for a `CAST`, an index (`+element_at("t"."a", 1)."x"+`), a map subscript (`+"t"."m"['k']+`) and any other expression. A mixed-case regular (unquoted) name also keeps its alias, in case an engine folds it to lower case. Checked on Athena engine version 3.

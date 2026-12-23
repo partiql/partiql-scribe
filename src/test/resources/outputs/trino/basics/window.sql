@@ -180,11 +180,11 @@ SELECT "o"."a", (SELECT max("s"."m") AS "m" FROM (SELECT MAX("t"."b") OVER () AS
 
 -- Correlation in a path index. Not supported: Trino supports only literal array indexes
 --#[window-58]
-[ScribeException{code=INVALID_PLAN, message="Trino array indexing only supports integer literals, e.g. x[1]."}];
+[ScribeException{code=INVALID_PLAN, message="Trino array indexing only supports integer literals, e.g. x[0]."}];
 
 -- Literal array indexes in a window ORDER BY and below the window
 --#[window-59]
-SELECT "t"."a", ROW_NUMBER() OVER (ORDER BY "t"."array"[1] ASC NULLS LAST) AS "n" FROM "default"."T" AS "t" WHERE "t"."array"[2] = 1;
+SELECT "t"."a", ROW_NUMBER() OVER (ORDER BY element_at("t"."array", 1) ASC NULLS LAST) AS "n" FROM "default"."T" AS "t" WHERE element_at("t"."array", 2) = 1;
 
 -- Correlation in the ORDER BY of a subquery with a window. Not supported: Trino does not support a correlated subquery with a window function
 --#[window-60]

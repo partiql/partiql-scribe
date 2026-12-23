@@ -24,7 +24,7 @@ SELECT "t"."array"["t"."b"] AS "v" FROM "default"."T" AS "t";
 SELECT "t"."array"["t"."b" + 1] AS "v" FROM "default"."T" AS "t";
 
 --#[paths-sfw-26]
-SELECT "t"."array"[-1] AS "v" FROM "default"."T" AS "t";
+[ScribeException{code=INVALID_PLAN}];
 
 --#[paths-sfw-27]
 SELECT "t"."array"[9223372036854775807] AS "v" FROM "default"."T" AS "t";

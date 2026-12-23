@@ -56,7 +56,7 @@ SELECT `CHAR_LENGTH`(`T`.`c`) AS `_1` FROM `default`.`T` AS `T`;
 SELECT `CHAR_LENGTH`(`T`.`d`.`e`) AS `_1` FROM `default`.`T` AS `T`;
 
 --#[char-length-02]
-SELECT `CHAR_LENGTH`(`T_ALL_TYPES`.`col_list_string`[1]) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;
+SELECT `CHAR_LENGTH`(`get`(`T_ALL_TYPES`.`col_list_string`, 1)) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;
 
 --#[replace-00]
 SELECT `REPLACE`(`T`.`c`, 'a', 'b') AS `_1` FROM `default`.`T` AS `T`;
@@ -95,7 +95,7 @@ SELECT `lower`(`T`.`c`) AS `_1` FROM `default`.`T` AS `T`;
 SELECT `lower`(`T`.`d`.`e`) AS `_1` FROM `default`.`T` AS `T`;
 
 --#[builtins-strings-lower-02]
-SELECT `lower`(`T_ALL_TYPES`.`col_list_string`[1]) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;
+SELECT `lower`(`get`(`T_ALL_TYPES`.`col_list_string`, 1)) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;
 
 --#[builtins-strings-upper-00]
 SELECT `upper`(`T`.`c`) AS `_1` FROM `default`.`T` AS `T`;
@@ -104,4 +104,4 @@ SELECT `upper`(`T`.`c`) AS `_1` FROM `default`.`T` AS `T`;
 SELECT `upper`(`T`.`d`.`e`) AS `_1` FROM `default`.`T` AS `T`;
 
 --#[builtins-strings-upper-02]
-SELECT `upper`(`T_ALL_TYPES`.`col_list_string`[1]) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;
+SELECT `upper`(`get`(`T_ALL_TYPES`.`col_list_string`, 1)) AS `_1` FROM `default`.`T_ALL_TYPES` AS `T_ALL_TYPES`;

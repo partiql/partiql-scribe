@@ -345,6 +345,32 @@ A subquery that returns a collection in one of these positions is an `UNSUPPORTE
 
 An `IN` list with one scalar subquery, `x IN <<(SELECT ...)>>`, prints as `x = (SELECT ...)`, or `x <> (SELECT ...)` for `NOT IN`, because SQL reads `x IN ((SELECT ...))` as `x IN (SELECT ...)`.
 
+[#array-indexes]
+== Array indexes
+
+An index or a field step on a column or a `FROM` alias prints as a Redshift path, such as `+"T"."array"[1]+`. Redshift applies a path step only there: after a function call, `CASE`, `COALESCE` or an array constructor it is a syntax error, and in parentheses it fails with "applying array subscript on complex expression of SUPER type is currently not supported". So the computed value becomes a column of a derived table that replaces the `FROM` item it reads, under the same alias, and the path reads that column:
+
+[source,sql]
+----
+-- PartiQL
+SELECT split(c, '|')[1] AS v FROM T
+
+-- Redshift
+SELECT "T"."__scribe_value_0"[1] AS "v"
+FROM (SELECT "T".*, SPLIT_TO_ARRAY("T"."c", '|') AS "__scribe_value_0" FROM "default"."T" AS "T") AS "T"
+----
+
+* The path works in every clause: the SELECT list, `WHERE`, `GROUP BY`, `HAVING`, `ORDER BY` and a join condition. The same value is computed once.
+* In a query with `GROUP BY`, a path outside an aggregate also becomes a grouping key. It depends only on the existing keys, so the groups don't change.
+* A value that holds another such path, as in `split(split(c, '|')[0], ',')[1]`, gets one derived table per level. A string element passed to a string function is cast to `VARCHAR`, as for any value read from `SUPER`.
+* An index past the end of the array gives NULL, as PartiQL gives MISSING. A negative or NULL literal index finds no element in PartiQL, so `x[-1]` is an `INVALID_PLAN` error.
+* The derived table computes the value before the joins, and PartiQL computes it after them. On the NULL-padded side of an outer join (the right side of `LEFT JOIN` and `LEFT CROSS JOIN`, the left side of `RIGHT JOIN`, both sides of `FULL JOIN`) the two differ for a value such as `COALESCE(t2.a, [1])`, so such a value is only computed there when every use is in that join's `ON` condition, which is evaluated before the padding. A constant is computed on a `FROM` item that no outer join pads.
+* It is an `UNSUPPORTED_PLAN_TO_AST_CONVERSION` error when the value can't be read through one `FROM` item: it reads more than one `FROM` item or a variable of an outer query; it holds an aggregate, a window function or a subquery; its `FROM` item unnests an array or has an `AT` alias; it is read from the padded side of an outer join outside that join's `ON` condition; it is outside an aggregate in a query that aggregates without `GROUP BY`; or it is in `ORDER BY` over a set operation, which has no `FROM` item of its own.
+* The derived table's columns are named `+__scribe_value_<n>+`, so a table column with such a name is ambiguous there.
+* `+"T".*+` reads the table's nested columns, so the derived table needs `spectrum_nested_as_super` on for a Spectrum table with nested columns, as other `SUPER` paths do.
+
+Checked on Redshift Serverless as a plain query, and as a Glue Data Catalog view validated through a Redshift connection.
+
 [#select-item-aliases]
 == SELECT item aliases
 

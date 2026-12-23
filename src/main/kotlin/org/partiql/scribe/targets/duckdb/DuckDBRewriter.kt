@@ -14,7 +14,7 @@ import org.partiql.plan.rex.RexVar
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
 import org.partiql.scribe.sql.utils.isPathRex
-import org.partiql.scribe.sql.utils.isUnknown
+import org.partiql.scribe.sql.utils.literalArrayIndex
 import org.partiql.scribe.targets.duckdb.utils.toRexDuckDB
 import org.partiql.spi.types.PType
 import org.partiql.spi.value.Datum
@@ -161,59 +161,16 @@ public open class DuckDBRewriter(internal val context: ScribeContext) : Operator
 
         // Assert key type. A non-literal index (e.g. `x[i]`) can't be shifted safely: a negative runtime value would
         // index from the end in DuckDB, while PartiQL returns MISSING.
-        val op = node.index
-        if (op !is RexLit) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    ScribeProblem.INVALID_PLAN,
-                    "DuckDB array indexing only supports integer literals, e.g. x[0].",
-                ),
-            )
-        }
-
-        if (op.datum.isUnknown()) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    ScribeProblem.INVALID_PLAN,
-                    "DuckDB array index must be a non-null integer " +
-                        "(PartiQL indexes are 0-based; Scribe rewrites PartiQL `x[0]` to DuckDB `x[1]`).",
-                ),
-            )
-        }
-        val rexIndex =
-            when (op.datum.type.code()) {
-                PType.TINYINT -> {
-                    op.datum.byte.toLong() + 1
-                }
-                PType.SMALLINT -> {
-                    op.datum.short.toLong() + 1
-                }
-                PType.INTEGER -> {
-                    op.datum.int.toLong() + 1
-                }
-                PType.BIGINT -> {
-                    op.datum.long + 1
-                }
-                else ->
-                    listener.reportAndThrow(
-                        ScribeProblem.simpleError(
-                            ScribeProblem.INVALID_PLAN,
-                            "DuckDB array index must be a non-null integer " +
-                                "(PartiQL indexes are 0-based; Scribe rewrites PartiQL `x[0]` to DuckDB `x[1]`).",
-                        ),
-                    )
-            }
-        // PartiQL indexes are 0-based, so after shifting a valid index is >= 1. A negative index has no DuckDB
-        // equivalent (DuckDB counts negative indexes from the end), and Long.MAX_VALUE overflows when shifted.
-        if (rexIndex < 1) {
-            listener.reportAndThrow(
-                ScribeProblem.simpleError(
-                    ScribeProblem.INVALID_PLAN,
-                    "PartiQL array index must be a non-negative integer less than ${Long.MAX_VALUE} " +
-                        "(PartiQL indexes are 0-based; Scribe rewrites PartiQL `x[0]` to DuckDB `x[1]`).",
-                ),
-            )
-        }
+        val position =
+            literalArrayIndex(node.index, "DuckDB", listener, oneBased = true)
+                ?: listener.reportAndThrow(
+                    ScribeProblem.simpleError(
+                        ScribeProblem.INVALID_PLAN,
+                        "DuckDB array indexing only supports integer literals, e.g. x[0].",
+                    ),
+                )
+        // DuckDB indexes are 1-based.
+        val rexIndex = position + 1
         // rewrite to be 1-indexed
         val pathIndex = RexPathIndex.create(node.operand, RexLit.create(Datum.bigint(rexIndex)))
         pathIndex.type = node.type

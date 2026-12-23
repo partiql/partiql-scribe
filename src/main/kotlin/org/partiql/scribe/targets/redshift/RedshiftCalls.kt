@@ -26,6 +26,7 @@ import org.partiql.ast.expr.ExprCall
 import org.partiql.ast.expr.ExprCast
 import org.partiql.ast.expr.ExprLit
 import org.partiql.ast.expr.ExprPath
+import org.partiql.ast.expr.ExprVarRef
 import org.partiql.ast.expr.TrimSpec
 import org.partiql.scribe.ScribeContext
 import org.partiql.scribe.problems.ScribeProblem
@@ -83,15 +84,18 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
     private fun castSuperStrings(args: SqlArgs): SqlArgs = args.map(::castSuperString)
 
     /**
-     * A navigation into SUPER is a path expression with more than one step: the first step selects the (struct/array)
-     * column from the binding, and any further step reads into the resulting SUPER value. A single-step path (or
-     * non-path) is a plain column reference of a real VARCHAR and is left untouched, as are non-string arguments.
+     * A navigation into SUPER is a path expression with more than one step, where the first step selects the
+     * (struct/array) column from the binding and any further step reads into the resulting SUPER value, or a path on a
+     * computed value, such as `SPLIT_TO_ARRAY(c, '|')[0]`, which reads an element of a SUPER array. A single-step path on
+     * a variable (or non-path) is a plain column reference of a real VARCHAR and is left untouched, as are non-string
+     * arguments.
      */
+    private fun isSuperNavigation(expr: Expr): Boolean = expr is ExprPath && (expr.steps.size > 1 || expr.root !is ExprVarRef)
+
     private fun castSuperString(arg: SqlArg): SqlArg {
         val expr = arg.expr
         val isStringType = arg.type.code() == PType.STRING || arg.type.code() == PType.VARCHAR || arg.type.code() == PType.CHAR
-        val isSuperNavigation = expr is ExprPath && expr.steps.size > 1
-        return if (isStringType && isSuperNavigation) SqlArg(exprCast(expr, DataType.VARCHAR()), arg.type) else arg
+        return if (isStringType && isSuperNavigation(expr)) SqlArg(exprCast(expr, DataType.VARCHAR()), arg.type) else arg
     }
 
     override fun charLength(args: SqlArgs): Expr = super.charLength(castSuperStrings(args))
@@ -152,7 +156,7 @@ public open class RedshiftCalls(context: ScribeContext) : SqlCalls(context) {
         castPattern: Expr,
     ): Expr {
         val expr = pattern.expr
-        val isDynamicSuperNavigation = pattern.type.code() == PType.DYNAMIC && expr is ExprPath && expr.steps.size > 1
+        val isDynamicSuperNavigation = pattern.type.code() == PType.DYNAMIC && isSuperNavigation(expr)
         if (!isDynamicSuperNavigation) {
             return castPattern
         }

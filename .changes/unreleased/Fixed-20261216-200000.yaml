@@ -1,0 +1,5 @@
+kind: Fixed
+body: "All SQL targets: an array index or path step on a computed value, such as `split(c, '|')[1]`, now translates, and an index past the end gives NULL; see the target docs, section Array indexes ([#286](https://github.com/partiql/partiql-scribe/issues/286))."
+time: 2026-12-16T20:00:00Z
+custom:
+  Author: XuechunHHH
